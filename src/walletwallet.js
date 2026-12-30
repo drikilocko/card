@@ -3,9 +3,9 @@
 // ni compte Google Wallet. Offre gratuite : 1 000 cartes/mois, sans couleur ni logo personnalisés
 // (on choisit alors la couleur prédéfinie la plus proche). Activer : WALLETWALLET_API_KEY dans .env.
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { resolve, dirname } from 'node:path'
 import sharp from 'sharp'
+import { designDataUri } from './designs.js'
+import { kv } from './kv.js'
 
 const BASE = process.env.WALLETWALLET_BASE_URL || 'https://api.walletwallet.dev'
 const key = () => process.env.WALLETWALLET_API_KEY || ''
@@ -31,7 +31,7 @@ const FORMATS = { QR: 'QR', PDF417: 'PDF417', AZTEC: 'Aztec', CODE128: 'Code128'
 
 /** Carte (src/model.js) → corps de requête WalletWallet */
 // message : texte du champ « Message » au dos ; le changer envoie une notification (changeMessage %@)
-export function toWalletWallet(card, message = `Bienvenue chez ${card.organization} !`, { brand = !proRefused } = {}) {
+export function toWalletWallet(card, message = `Bienvenue chez ${card.organization} !`, { brand = !proRefused, design = null } = {}) {
   const days = card.expires ? Math.ceil((new Date(`${card.expires}T23:59:59Z`) - Date.now()) / 864e5) : null
   const body = {
     organizationName: card.organization,
@@ -58,6 +58,8 @@ export function toWalletWallet(card, message = `Bienvenue chez ${card.organizati
   if (brand) {
     body.color = card.colors.background
     if (card.logoPng) body.logoURL = card.logoPng
+    // design (illustration) : champ Pro, abandonné comme la couleur et le logo si refusé
+    if (design?.uri) body[design.placement === 'poster' ? 'backgroundURL' : 'stripURL'] = design.uri
   } else body.colorPreset = nearestPreset(card.colors.background)
   return body
 }
@@ -65,13 +67,13 @@ export function toWalletWallet(card, message = `Bienvenue chez ${card.organizati
 // Registre des cartes WalletWallet (data/walletwallet.json) : id de carte → { serial, hash, message }.
 // Une carte n'est créée qu'UNE fois chez WalletWallet ; ensuite on la met à jour (PUT) : le téléphone
 // reçoit la nouvelle version et une notification pour chaque champ modifié (points, message).
-const SERIALS = resolve(import.meta.dirname, '..', 'data', 'walletwallet.json')
-const readAll = () => { try { return JSON.parse(readFileSync(SERIALS, 'utf8')) } catch { return {} } }
-const writeAll = all => { mkdirSync(dirname(SERIALS), { recursive: true }); writeFileSync(SERIALS, JSON.stringify(all, null, 1)) }
-const getEntry = id => { const e = readAll()[id]; return typeof e === 'string' ? { serial: e } : e || null }
-const setEntry = (id, entry) => { const all = readAll(); all[id] = entry; writeAll(all) }
-const dropEntry = id => { const all = readAll(); delete all[id]; writeAll(all) }
-export const loadSerials = () => Object.fromEntries(Object.keys(readAll()).map(id => [id, getEntry(id).serial]))
+// Stocké via src/kv.js, table « walletwallet » (local : data/walletwallet.json ; en ligne : Redis).
+const asEntry = e => typeof e === 'string' ? { serial: e } : e || null
+const getEntry = async id => asEntry(await kv.hget('walletwallet', id))
+const setEntry = (id, entry) => kv.hset('walletwallet', id, entry)
+const dropEntry = id => kv.hdel('walletwallet', id)
+/** { cardId: serial } de toutes les cartes déjà créées chez WalletWallet (asynchrone). */
+export const loadSerials = async () => Object.fromEntries(Object.entries(await kv.hgetall('walletwallet')).map(([id, e]) => [id, asEntry(e)?.serial]).filter(([, s]) => s))
 
 const api = (path, method, body) => fetch(`${BASE}${path}`, {
   method, headers: { Authorization: `Bearer ${key()}`, 'Content-Type': 'application/json' },
@@ -102,7 +104,8 @@ async function iconFor(card) {
 // Envoi avec repli : si la couleur/le logo sont refusés (fin de l'essai Pro), on renvoie sans.
 async function send(path, method, card, message) {
   const icon = proRefused ? null : await iconFor(card)
-  const build = () => { const b = toWalletWallet(card, message); if (icon && !proRefused) b.iconURL = icon; return b }
+  const design = proRefused ? null : await designDataUri(card)
+  const build = () => { const b = toWalletWallet(card, message, { design: proRefused ? null : design }); if (icon && !proRefused) b.iconURL = icon; return b }
   let body = build()
   let res = await api(path, method, body)
   if (res.status === 400 && !proRefused) {
@@ -123,18 +126,18 @@ const passCache = new Map()   // serial → { hash, pkpass }
  *  1re fois : création ; ensuite : même carte (même numéro de série), mise à jour si besoin. */
 export async function getWalletWalletPass(card) {
   ensureOn()
-  let entry = getEntry(card.id)
+  let entry = await getEntry(card.id)
   if (!entry) {
     const message = `Bienvenue chez ${card.organization} !`
     const { data, hash } = await send('/api/passes', 'POST', card, message)
     entry = { serial: data.serialNumber, hash, message }
-    setEntry(card.id, entry)
+    await setEntry(card.id, entry)
     const pkpass = Buffer.from(data.applePass || '', 'base64')
     passCache.set(entry.serial, { hash, pkpass })
     return { serialNumber: entry.serial, pkpass, googleSaveUrl: data.googleSaveUrl || null, shareUrl: data.shareUrl || null }
   }
   await syncWalletWallet(card)
-  entry = getEntry(card.id)
+  entry = await getEntry(card.id)
   let cached = passCache.get(entry.serial)
   if (!cached || cached.hash !== entry.hash) {
     const r = await fetch(`${BASE}/p/${encodeURIComponent(entry.serial)}/apple.pkpass`, { signal: AbortSignal.timeout(20000) })
@@ -151,14 +154,14 @@ export async function getWalletWalletPass(card) {
  *  → { serialNumber, notifiedDevices, unchanged } ou null si la carte n'a jamais été générée. */
 export async function syncWalletWallet(card, message) {
   ensureOn()
-  const entry = getEntry(card.id)
+  const entry = await getEntry(card.id)
   if (!entry) return null
   const msg = message ?? entry.message ?? `Bienvenue chez ${card.organization} !`
   const icon = proRefused ? null : await iconFor(card)
-  const probe = toWalletWallet(card, msg); if (icon) probe.iconURL = icon
+  const probe = toWalletWallet(card, msg, { design: proRefused ? null : await designDataUri(card) }); if (icon) probe.iconURL = icon
   if (!message && entry.hash && entry.hash === hashOf(probe)) return { serialNumber: entry.serial, notifiedDevices: 0, unchanged: true }
   const { data, hash } = await send(`/api/passes/${encodeURIComponent(entry.serial)}`, 'PUT', card, msg)
-  setEntry(card.id, { serial: entry.serial, hash, message: msg })
+  await setEntry(card.id, { serial: entry.serial, hash, message: msg })
   return data
 }
 
@@ -172,36 +175,112 @@ export async function notifyWalletWallet(card, message) {
 /** Supprime la carte chez WalletWallet : elle devient invalide sur les téléphones. */
 export async function revokeWalletWallet(cardId) {
   ensureOn()
-  const entry = getEntry(cardId)
+  const entry = await getEntry(cardId)
   if (!entry) return false
   const res = await api(`/api/passes/${encodeURIComponent(entry.serial)}`, 'DELETE')
   if (!res.ok && res.status !== 404) throw await wwError(res)
-  dropEntry(cardId)
+  await dropEntry(cardId)
   return true
 }
 
 // ---------------------------------------------------------------------------
-// Bienvenue automatique : on surveille WalletWallet ; dès qu'un téléphone a enregistré
-// une carte (iPhone inscrit ou Google Wallet sauvegardé), on lui envoie une notification.
-const WELCOMED = resolve(import.meta.dirname, '..', 'data', 'welcomed.json')
-const loadWelcomed = () => { try { return JSON.parse(readFileSync(WELCOMED, 'utf8')) } catch { return {} } }
-const markWelcomed = serial => { const all = loadWelcomed(); all[serial] = new Date().toISOString(); mkdirSync(dirname(WELCOMED), { recursive: true }); writeFileSync(WELCOMED, JSON.stringify(all, null, 1)) }
+// Bienvenue automatique : dès qu'un téléphone a enregistré une carte (iPhone inscrit ou Google
+// Wallet sauvegardé), on lui envoie UNE notification de bienvenue. Trois déclencheurs possibles :
+//  - checkWelcome(card) : appelé par la page client (POST /api/cards/:id/welcome-check), sans tâche de fond ;
+//  - runWelcomeRound(getCard) : un tour sur toutes les cartes (cron en ligne) ;
+//  - startWelcomeWatcher(getCard) : surveillance toutes les 20 s (serveur local permanent).
+// Table « welcomed » (src/kv.js) : serial → { at, devices } (anciennes valeurs : date ISO).
+const WELCOMED = 'welcomed'
 
 export const welcomeMessage = card => process.env.WELCOME_MESSAGE?.replace('{org}', card.organization)
   || `Bienvenue chez ${card.organization} ! Votre carte est activée ✅`
 
-/** Lance la surveillance. getCard(id) vient du store. Retourne une fonction d'arrêt. */
+const listPasses = async () => {
+  const res = await api('/api/passes?limit=100', 'GET')
+  if (!res.ok) throw await wwError(res)
+  return (await res.json()).passes || []
+}
+
+/** Installation d'une carte d'après WalletWallet → { devices, appleDevices, googleSaved, lastRegisteredAt }. */
+async function passInstall(serial) {
+  const res = await api(`/api/passes/${encodeURIComponent(serial)}`, 'GET')
+  if (!res.ok) throw await wwError(res)
+  const info = await res.json().catch(() => ({}))
+  const list = Array.isArray(info.devices) ? info.devices : []
+  const appleDevices = list.length || Number(info.appleDevices) || 0
+  let googleSaved = info.googleSaved
+  if (typeof googleSaved !== 'boolean') {
+    const p = (await listPasses().catch(() => [])).find(x => x.serialNumber === serial)
+    googleSaved = Boolean(p?.googleSaved)
+  }
+  const lastRegisteredAt = list.map(d => d.registeredAt).filter(Boolean).sort().at(-1) || null
+  return { devices: appleDevices + (googleSaved ? 1 : 0), appleDevices, googleSaved, lastRegisteredAt }
+}
+
+/** Envoie la bienvenue une seule fois (réservation atomique du serial) ; null si déjà envoyée. */
+async function sendWelcome(card, serial, devices = 0) {
+  if (!await kv.hsetnx(WELCOMED, serial, { at: new Date().toISOString(), devices, pending: true })) return null
+  try {
+    const r = await notifyWalletWallet(card, welcomeMessage(card))
+    await kv.hset(WELCOMED, serial, { at: new Date().toISOString(), devices, notifiedDevices: r?.notifiedDevices ?? 0 })
+    return r
+  } catch (e) { await kv.hdel(WELCOMED, serial).catch(() => {}); throw e }
+}
+
+const lastCheck = new Map() // cardId → { at, run } : un seul vrai appel WalletWallet par intervalle
+/**
+ * La carte est-elle installée ? Si oui (et l'inscription du téléphone terminée depuis settleMs),
+ * envoie la bienvenue une fois. Limité à un appel WalletWallet par carte toutes les minIntervalMs.
+ * @returns {Promise<{done:boolean, devices:number, waiting?:boolean}>}
+ */
+export function checkWelcome(card, { settleMs = 15_000, minIntervalMs = 8_000 } = {}) {
+  const hit = lastCheck.get(card.id)
+  if (hit && Date.now() - hit.at < minIntervalMs) return hit.run
+  const run = (async () => {
+    if (!walletwalletEnabled()) return { done: false, devices: 0 }
+    const entry = await getEntry(card.id)
+    if (!entry?.serial) return { done: false, devices: 0 }
+    const prev = await kv.hget(WELCOMED, entry.serial)
+    if (prev) return { done: true, devices: Number(prev.devices) || 0 }
+    const info = await passInstall(entry.serial)
+    if (!info.devices) return { done: false, devices: 0 }
+    if (info.lastRegisteredAt && Date.now() - Date.parse(info.lastRegisteredAt) < settleMs) return { done: false, devices: info.devices, waiting: true }
+    await sendWelcome(card, entry.serial, info.devices)
+    return { done: true, devices: info.devices }
+  })()
+  lastCheck.set(card.id, { at: Date.now(), run })
+  run.catch(() => lastCheck.delete(card.id))
+  if (lastCheck.size > 5000) lastCheck.delete(lastCheck.keys().next().value)
+  return run
+}
+export function _resetWelcomeForTests() { lastCheck.clear() }
+
+/** Un tour sur toutes les cartes non encore accueillies (cron). → { checked, sent } */
+export async function runWelcomeRound(getCard, { log = console.log } = {}) {
+  if (!walletwalletEnabled()) return { checked: 0, sent: 0 }
+  const [passes, serials, welcomed] = await Promise.all([listPasses(), loadSerials(), kv.hgetall(WELCOMED)])
+  let checked = 0, sent = 0
+  for (const [cardId, serial] of Object.entries(serials)) {
+    if (welcomed[serial]) continue
+    const p = passes.find(x => x.serialNumber === serial)
+    checked++
+    if (!p || !(p.appleDevices > 0 || p.googleSaved)) continue
+    try {
+      const card = await getCard(cardId)
+      if (card && await sendWelcome(card, serial, (p.appleDevices || 0) + (p.googleSaved ? 1 : 0))) { sent++; log(`[bienvenue] ${card.organization} / ${card.holderName || card.memberId}`) }
+    } catch (e) { log(`[bienvenue] échec : ${e.message}`) }
+  }
+  return { checked, sent }
+}
+
+/** Lance la surveillance (serveur local permanent). getCard(id) vient du store. Retourne une fonction d'arrêt. */
 export function startWelcomeWatcher(getCard, { intervalMs = 20_000, settleMs = 15_000, log = console.log } = {}) {
   if (!walletwalletEnabled()) return () => {}
   const pending = new Set()
   const tick = async () => {
     try {
-      const res = await fetch(`${BASE}/api/passes?limit=100`, { headers: { Authorization: `Bearer ${key()}` }, signal: AbortSignal.timeout(15000) })
-      if (!res.ok) return
-      const { passes = [] } = await res.json()
-      const welcomed = loadWelcomed()
-      const byCard = Object.entries(loadSerials())                 // [cardId, serial]
-      for (const [cardId, serial] of byCard) {
+      const [passes, serials, welcomed] = await Promise.all([listPasses(), loadSerials(), kv.hgetall(WELCOMED)])
+      for (const [cardId, serial] of Object.entries(serials)) {
         const p = passes.find(x => x.serialNumber === serial)
         if (!p || welcomed[serial] || pending.has(serial)) continue
         if (!(p.appleDevices > 0 || p.googleSaved)) continue
@@ -211,9 +290,8 @@ export function startWelcomeWatcher(getCard, { intervalMs = 20_000, settleMs = 1
           try {
             const card = await getCard(cardId)
             if (!card) return
-            const r = await notifyWalletWallet(card, welcomeMessage(card))
-            markWelcomed(serial)
-            log(`[bienvenue] ${card.organization} / ${card.holderName || card.memberId} → appareils notifiés : ${r.notifiedDevices}`)
+            const r = await sendWelcome(card, serial, (p.appleDevices || 0) + (p.googleSaved ? 1 : 0))
+            if (r) log(`[bienvenue] ${card.organization} / ${card.holderName || card.memberId} → appareils notifiés : ${r.notifiedDevices}`)
           } catch (e) { log(`[bienvenue] échec : ${e.message}`) } finally { pending.delete(serial) }
         }, settleMs)
       }

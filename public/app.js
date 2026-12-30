@@ -1,5 +1,7 @@
 // Interface : formulaire, aperçu en direct, création et liste des cartes.
 const $ = (sel, root = document) => root.querySelector(sel)
+// Préfixe de l'app (ex. /cartes en ligne) posé par le serveur : toutes les URLs sont BASE + '/…'
+const BASE = document.querySelector('meta[name="app-base"]')?.content || ''
 const form = $('#card-form')
 const MAX_FIELDS = 4
 const MAX_LOGO = 500 * 1024
@@ -11,15 +13,19 @@ const state = {
   googleResult: null,
   currentId: null,
   cards: new Map(),
+  design: { id: 'none', placement: 'strip' },
+  designs: [],
 }
 
 let preview = null
-const previewReady = import('/preview.js')
+const previewReady = import(BASE + '/preview.js')
   .then(m => { preview = m })
   .catch(err => { console.warn('Aperçu indisponible :', err) })
 
 /* ---------- API ---------- */
+// url : chemin de l'app ('/api/…'), préfixé ici par BASE
 async function api(method, url, body) {
+  url = BASE + url
   const opts = { method, headers: { Accept: 'application/json' } }
   if (body !== undefined) {
     opts.headers['Content-Type'] = 'application/json'
@@ -111,6 +117,110 @@ logoInput.addEventListener('change', () => {
 })
 logoClear.addEventListener('click', () => { logoInput.value = ''; logoErr(''); setLogo(null); schedulePreview() })
 
+/* ---------- Points : interrupteur ---------- */
+const pointsOn = $('#points-on'), pointsRow = $('#points-row')
+function syncPointsUi() {
+  pointsRow.hidden = !pointsOn.checked
+  pointsOn.setAttribute('aria-checked', String(pointsOn.checked))
+}
+pointsOn.addEventListener('change', () => {
+  if (pointsOn.checked && form.elements.points.value === '') form.elements.points.value = '0'
+  syncPointsUi()
+})
+
+/* ---------- Design (illustration derrière la carte) ---------- */
+const picker = $('#design-picker'), placementBox = $('#design-placement')
+const placementBtns = [...placementBox.querySelectorAll('[role=radio]')]
+const DEFAULT_DESIGNS = [{ id: 'none', name: 'Aucun' }, { id: 'halo', name: 'Halo' }]
+const thumbUrl = id => `${BASE}/api/designs/${encodeURIComponent(id)}/preview.png?bg=${encodeURIComponent(form.elements.bg.value)}&fg=${encodeURIComponent(form.elements.fg.value)}`
+
+function buildPicker(list) {
+  state.designs = list
+  picker.replaceChildren(...list.map(d => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'design-tile'
+    b.dataset.id = d.id
+    b.setAttribute('role', 'radio')
+    const thumb = document.createElement('span')
+    thumb.className = 'design-thumb'
+    const img = document.createElement('img')
+    img.alt = ''
+    img.decoding = 'async'
+    img.loading = 'lazy'
+    img.addEventListener('load', () => img.classList.add('loaded'))
+    const check = document.createElement('span')
+    check.className = 'design-check'
+    thumb.append(img, check)
+    const name = document.createElement('span')
+    name.className = 'design-name'
+    name.textContent = d.name
+    b.append(thumb, name)
+    b.addEventListener('click', () => { setDesign({ ...state.design, id: d.id }); schedulePreview(0) })
+    return b
+  }))
+  refreshThumbs()
+  syncDesignUi()
+}
+function refreshThumbs() {
+  for (const tile of picker.children) {
+    const thumb = tile.querySelector('.design-thumb'), img = tile.querySelector('img')
+    thumb.style.backgroundColor = form.elements.bg.value
+    const src = thumbUrl(tile.dataset.id)
+    if (img.getAttribute('src') !== src) { img.classList.remove('loaded'); img.src = src }
+  }
+}
+let thumbTimer = null
+const scheduleThumbs = () => { clearTimeout(thumbTimer); thumbTimer = setTimeout(refreshThumbs, 350) }
+form.elements.bg.addEventListener('change', scheduleThumbs)
+form.elements.fg.addEventListener('change', scheduleThumbs)
+
+function setDesign(d) {
+  const ids = state.designs.map(x => x.id)
+  state.design = {
+    id: ids.includes(d?.id) ? d.id : 'none',
+    placement: d?.placement === 'poster' ? 'poster' : 'strip',
+  }
+  syncDesignUi()
+}
+function syncDesignUi() {
+  let selected = null
+  for (const tile of picker.children) {
+    const on = tile.dataset.id === state.design.id
+    tile.setAttribute('aria-checked', String(on))
+    tile.tabIndex = on ? 0 : -1
+    if (on) selected = tile
+  }
+  if (!selected && picker.firstElementChild) picker.firstElementChild.tabIndex = 0
+  const off = state.design.id === 'none'
+  for (const b of placementBtns) {
+    const on = b.dataset.placement === state.design.placement
+    b.setAttribute('aria-checked', String(on))
+    b.tabIndex = on ? 0 : -1
+    b.disabled = off
+  }
+}
+// Clavier : flèches dans les groupes radio (vignettes et emplacement)
+function radioKeys(group, items, pick) {
+  group.addEventListener('keydown', e => {
+    const list = items(), i = list.indexOf(document.activeElement)
+    if (i < 0) return
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const next = list[(i + step + list.length) % list.length]
+    next.focus(); pick(next)
+  })
+}
+radioKeys(picker, () => [...picker.children], t => t.click())
+radioKeys(placementBox, () => placementBtns, b => b.click())
+for (const b of placementBtns) {
+  b.addEventListener('click', () => { setDesign({ ...state.design, placement: b.dataset.placement }); schedulePreview(0) })
+}
+const designsReady = api('GET', '/api/designs')
+  .then(list => buildPicker(Array.isArray(list) && list.length ? list : DEFAULT_DESIGNS))
+  .catch(() => buildPicker(DEFAULT_DESIGNS))
+
 /* ---------- Formulaire <-> carte ---------- */
 const TITLES = { loyalty: 'Carte fidélité', membership: 'Carte membre', event: 'Billet', coupon: 'Coupon' }
 
@@ -128,7 +238,7 @@ function readForm() {
     title: v('title'),
     holderName: v('holderName'),
     memberId: v('memberId'),
-    points: v('points') === '' ? null : Number(v('points')),
+    points: !pointsOn.checked || v('points') === '' ? null : Number(v('points')),
     expires: v('expires') || null,
     colors: { background: f.bg.value, foreground: f.fg.value, label: f.lb.value },
     barcode: { format: f.barcodeFormat.value, message: v('barcodeMessage') },
@@ -137,6 +247,7 @@ function readForm() {
     nearbyText: v('nearbyText'),
     portal: { url: v('portalUrl') || 'https://www.dreamyyspace.com', label: v('portalLabel') || 'Notre site' },
     logoPng: state.logoPng,
+    design: { ...state.design },
   }
 }
 
@@ -170,6 +281,8 @@ function fillForm(card = {}) {
   f.holderName.value = card.holderName || ''
   f.memberId.value = card.memberId || ''
   f.points.value = card.points ?? ''
+  pointsOn.checked = card.points != null
+  syncPointsUi()
   f.expires.value = card.expires || ''
   f.bg.value = card.colors?.background || '#111111'
   f.fg.value = card.colors?.foreground || '#ffffff'
@@ -181,6 +294,8 @@ function fillForm(card = {}) {
   syncFieldsUi()
   logoInput.value = ''; logoErr('')
   setLogo(card.logoPng)
+  setDesign(card.design)
+  refreshThumbs()
   f.organization.removeAttribute('aria-invalid')
   schedulePreview(0)
 }
@@ -282,10 +397,10 @@ function showResult(card) {
   state.currentId = card.id
   state.googleResult = null
   $('#result-name').textContent = `${card.organization} · ${card.title}${card.holderName ? ' · ' + card.holderName : ''}`
-  btnApple.href = `/api/cards/${encodeURIComponent(card.id)}/apple.pkpass`
-  const shareUrl = `${location.origin}/c/${encodeURIComponent(card.id)}`
+  btnApple.href = `${BASE}/api/cards/${encodeURIComponent(card.id)}/apple.pkpass`
+  const shareUrl = `${location.origin}${BASE}/c/${encodeURIComponent(card.id)}`
   $('#share-url').value = shareUrl
-  $('#share-qr').src = `/c/${encodeURIComponent(card.id)}/qr.svg`
+  $('#share-qr').src = `${BASE}/c/${encodeURIComponent(card.id)}/qr.svg`
   updateAppleLabel()
   $('#result-manage').replaceChildren(managePanel(card))
   googleMsg.hidden = true
@@ -421,7 +536,8 @@ function cardItem(card) {
   const sw = document.createElement('span')
   sw.className = 'swatch'
   sw.style.background = card.colors?.background || '#111'
-  sw.style.borderLeft = `6px solid ${card.colors?.label || '#999'}`
+  if (card.design?.id && card.design.id !== 'none') sw.style.backgroundImage = `url("${BASE}/api/designs/${encodeURIComponent(card.design.id)}/preview.png?bg=${encodeURIComponent(card.colors?.background || '#111111')}&fg=${encodeURIComponent(card.colors?.foreground || '#ffffff')}")`
+  sw.style.backgroundSize = 'cover'
   const info = document.createElement('div')
   info.className = 'card-info'
   const t = document.createElement('strong')
@@ -535,7 +651,12 @@ function cardChanged(card) {
   const li = [...list.children].find(x => x.dataset.id === card.id)
   const meta = li?.querySelector('.card-meta')
   if (meta) meta.textContent = metaText(card)
-  if (state.editingId === card.id) { form.elements.points.value = card.points ?? ''; schedulePreview() }
+  if (state.editingId === card.id) {
+    form.elements.points.value = card.points ?? ''
+    pointsOn.checked = card.points != null
+    syncPointsUi()
+    schedulePreview()
+  }
 }
 
 function managePanel(card) {
@@ -731,10 +852,12 @@ function managePanel(card) {
 
 /* ---------- Démarrage ---------- */
 async function loadDemo() {
+  await designsReady
   try { fillForm(await api('GET', '/api/demo')) } catch (err) { fillForm({}); showAlert('Démo indisponible : ' + err.message) }
 }
 
 syncFieldsUi()
+syncPointsUi()
 loadStatus()
 loadDemo()
 loadCards()

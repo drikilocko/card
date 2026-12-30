@@ -8,7 +8,12 @@ const PUBLIC_API = [
   ['GET', new RegExp(`^/api/cards/${UUID}$`)],
   ['GET', new RegExp(`^/api/cards/${UUID}/(apple\\.pkpass|google|google-logo\\.png)$`)],
   ['GET', /^\/api\/push\/key$/],
+  ['GET', /^\/api\/designs(\/[a-z]+\/(strip|poster|preview)\.png)?$/],
+  ['GET', new RegExp(`^/api/cards/${UUID}/design/(strip|poster|preview)\\.png$`)],
   ['POST', new RegExp(`^/api/cards/${UUID}/push/(subscribe|unsubscribe)$`)],
+  ['POST', new RegExp(`^/api/cards/${UUID}/welcome-check$`)],
+  // cron Vercel : protégé par son propre secret (CRON_SECRET), pas par le mot de passe
+  ['GET', /^\/api\/cron\/welcome$/],
 ]
 
 const same = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y) }

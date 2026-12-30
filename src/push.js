@@ -1,47 +1,29 @@
 // Notifications Web Push (gratuites, elles sonnent) envoyées depuis l'« espace client » /espace/:id.
-// Abonnements stockés dans data/push.json : { [cardId]: [PushSubscription, ...] }.
-// Clés VAPID : variables d'env, sinon générées une fois et gardées dans data/vapid.json.
-import { readFile, writeFile, rename, mkdir, unlink } from 'node:fs/promises'
+// Abonnements stockés via src/kv.js, table « push » : { [cardId]: [PushSubscription, ...] }
+// (local : data/push.json ; en ligne : hash Redis, une entrée par carte).
+// Clés VAPID : VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY (obligatoires en ligne : `npm run vapid`),
+// sinon (local) générées une fois et gardées dans data/vapid.json.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import * as webpush from 'web-push'
+import { kv } from './kv.js'
+import { config } from './config.js'
 
 const ROOT = resolve(import.meta.dirname, '..')
-// Chemins résolus à l'usage (dotenv / tests peuvent les changer via PUSH_FILE et VAPID_FILE)
-const pushPath = () => resolve(ROOT, process.env.PUSH_FILE || 'data/push.json')
 const vapidPath = () => resolve(ROOT, process.env.VAPID_FILE || 'data/vapid.json')
+const KEY = 'push'
 
-let queue = Promise.resolve()
-/** Sérialise les opérations sur le fichier (comme src/store.js). */
-function enqueue(fn) {
-  const run = queue.then(fn)
-  queue = run.catch(() => {})
+// Lecture-modification-écriture d'une carte à la fois (deux abonnements simultanés ne s'écrasent pas)
+const locks = new Map()
+function withCard(cardId, fn) {
+  const run = (locks.get(cardId) || Promise.resolve()).then(fn)
+  const tail = run.catch(() => {})
+  locks.set(cardId, tail)
+  tail.then(() => { if (locks.get(cardId) === tail) locks.delete(cardId) })
   return run
 }
-
-async function readAll() {
-  try {
-    const data = JSON.parse(await readFile(pushPath(), 'utf8'))
-    return data && typeof data === 'object' && !Array.isArray(data) ? data : {}
-  } catch (e) {
-    if (e.code === 'ENOENT') return {}
-    throw e
-  }
-}
-
-async function writeAll(data) {
-  const path = pushPath()
-  await mkdir(dirname(path), { recursive: true })
-  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`
-  await writeFile(tmp, JSON.stringify(data, null, 2))
-  // Windows : rename peut échouer brièvement (EPERM/EBUSY)
-  for (let i = 0; ; i++) {
-    try { return await rename(tmp, path) } catch (e) {
-      if (i >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) { await unlink(tmp).catch(() => {}); throw e }
-      await new Promise(r => setTimeout(r, 20 * (i + 1)))
-    }
-  }
-}
+const readList = async cardId => { const l = await kv.hget(KEY, cardId); return Array.isArray(l) ? l : [] }
+const writeList = (cardId, list) => list.length ? kv.hset(KEY, cardId, list) : kv.hdel(KEY, cardId)
 
 // ---------- Clés VAPID ----------
 let vapid = null
@@ -50,6 +32,9 @@ function loadVapid() {
   const subject = process.env.VAPID_SUBJECT || 'mailto:contact@dreamyyspace.com'
   if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
     return (vapid = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY, subject })
+  }
+  if (config.serverless) {
+    throw Object.assign(new Error('Alertes web indisponibles : ajoutez VAPID_PUBLIC_KEY et VAPID_PRIVATE_KEY (npm run vapid).'), { status: 503 })
   }
   const path = vapidPath()
   try {
@@ -71,35 +56,29 @@ export const getVapidPublicKey = () => loadVapid().publicKey
 const clean = s => ({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, createdAt: new Date().toISOString() })
 
 /** Ajoute (ou remplace, même endpoint) un abonnement ; renvoie le nombre d'abonnés de la carte. */
-export const addSubscription = (cardId, sub) => enqueue(async () => {
-  const all = await readAll()
-  const list = (all[cardId] || []).filter(s => s.endpoint !== sub.endpoint)
+export const addSubscription = (cardId, sub) => withCard(cardId, async () => {
+  const list = (await readList(cardId)).filter(s => s.endpoint !== sub.endpoint)
   list.push(clean(sub))
-  all[cardId] = list.slice(-20) // 20 appareils max par carte
-  await writeAll(all)
-  return all[cardId].length
+  const kept = list.slice(-20) // 20 appareils max par carte
+  await writeList(cardId, kept)
+  return kept.length
 })
 
 /** Retire un abonnement par endpoint ; renvoie le nombre d'abonnés restants. */
-export const removeSubscription = (cardId, endpoint) => enqueue(async () => {
-  const all = await readAll()
-  const list = (all[cardId] || []).filter(s => s.endpoint !== endpoint)
-  if (list.length) all[cardId] = list; else delete all[cardId]
-  await writeAll(all)
+export const removeSubscription = (cardId, endpoint) => withCard(cardId, async () => {
+  const list = (await readList(cardId)).filter(s => s.endpoint !== endpoint)
+  await writeList(cardId, list)
   return list.length
 })
 
 /** Retire tous les abonnements d'une carte (carte supprimée). */
-export const removeAllSubscriptions = cardId => enqueue(async () => {
-  const all = await readAll()
-  if (!all[cardId]) return 0
-  const n = all[cardId].length
-  delete all[cardId]
-  await writeAll(all)
+export const removeAllSubscriptions = cardId => withCard(cardId, async () => {
+  const n = (await readList(cardId)).length
+  if (n) await kv.hdel(KEY, cardId)
   return n
 })
 
-export const listSubscriptions = cardId => enqueue(async () => (await readAll())[cardId] || [])
+export const listSubscriptions = cardId => readList(cardId)
 
 /** Nombre d'appareils abonnés aux alertes de la carte. */
 export const countSubscribers = async cardId => (await listSubscriptions(cardId)).length
@@ -121,7 +100,7 @@ export async function sendPushToCard(cardId, { title, body, url } = {}) {
   const payload = JSON.stringify({
     title: String(title || 'Nouveau message').slice(0, 80),
     body: String(body || '').slice(0, 300),
-    url: typeof url === 'string' && url.startsWith('/') ? url : `/espace/${cardId}`,
+    url: typeof url === 'string' && url.startsWith('/') ? url : `${config.basePath}/espace/${cardId}`,
     tag: `carte-${cardId}`,
   })
   const options = { vapidDetails: { subject: k.subject, publicKey: k.publicKey, privateKey: k.privateKey }, TTL: 24 * 3600, urgency: 'high' }
@@ -134,12 +113,7 @@ export async function sendPushToCard(cardId, { title, body, url } = {}) {
     }
   }))
   if (dead.length) {
-    await enqueue(async () => {
-      const all = await readAll()
-      const list = (all[cardId] || []).filter(s => !dead.includes(s.endpoint))
-      if (list.length) all[cardId] = list; else delete all[cardId]
-      await writeAll(all)
-    })
+    await withCard(cardId, async () => writeList(cardId, (await readList(cardId)).filter(s => !dead.includes(s.endpoint))))
   }
   return { sent, failed, removed: dead.length }
 }

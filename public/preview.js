@@ -5,11 +5,13 @@
 const STYLE_ID = 'wallet-preview-css'
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const HEX = /^#[0-9a-fA-F]{6}$/
+// Préfixe de l'app (ex. /cartes) : toutes les URLs sont BASE + '/api/…'
+const BASE = (typeof document !== 'undefined' && document.querySelector('meta[name="app-base"]')?.content) || ''
 
 const CSS = `
 .wp-apple, .wp-google { box-sizing: border-box; font-family: -apple-system, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; width: 100%; max-width: 340px; margin: 0 auto; overflow: hidden; position: relative; }
 .wp-apple *, .wp-google * { box-sizing: border-box; }
-.wp-apple { min-height: 476px; border-radius: 14px; padding: 14px 16px 16px; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,.25), inset 0 0 0 1px rgba(255,255,255,.06); }
+.wp-apple { min-height: 476px; border-radius: 16px; background-size: cover; background-position: center; padding: 14px 16px 16px; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,.25), inset 0 0 0 1px rgba(255,255,255,.06); }
 .wp-a-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
 .wp-a-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .wp-a-logo { width: 34px; height: 34px; border-radius: 8px; object-fit: contain; flex: none; }
@@ -43,7 +45,21 @@ const CSS = `
 .wp-g-rows .wp-f-label { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
 .wp-g-rows .wp-f-value { font-size: 15px; font-weight: 500; }
 .wp-google .wp-code { border-radius: 14px; margin-top: 20px; padding: 14px 14px 8px; }
+.wp-apple > * { position: relative; }
+.wp-a-strip { margin: 12px -16px 0; padding: 10px 16px 12px; aspect-ratio: 375 / 123; background-size: cover; background-position: center; display: flex; flex-direction: column; justify-content: flex-end; }
+.wp-a-strip .wp-a-primary { margin-top: 0; }
+.wp-a-strip .wp-f-value, .wp-poster .wp-a-primary .wp-f-value { text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+.wp-g-hero { margin: 18px -18px -20px; aspect-ratio: 1125 / 369; background-size: cover; background-position: center; }
 `
+
+/** URL de l'image du design (mêmes couleurs que la carte), ou null. */
+function designUrl(card, kind) {
+  const d = card?.design
+  if (!d || !d.id || d.id === 'none') return null
+  const { bg, fg } = colorsOf(card)
+  return `${BASE}/api/designs/${encodeURIComponent(d.id)}/${kind}.png?bg=${encodeURIComponent(bg)}&fg=${encodeURIComponent(fg)}`
+}
+const cssUrl = u => `url("${u.replace(/"/g, '%22')}")`
 
 function ensureCss() {
   if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return
@@ -215,7 +231,19 @@ export function renderApple(container, card = {}) {
 
   const primary = field(s(card.organization) && s(card.title) ? s(card.organization) : '', s(card.title) || 'Carte', label)
   primary.classList.add('wp-a-primary')
-  root.appendChild(primary)
+  // Design : bannière derrière le champ principal (strip) ou fond de toute la carte (poster), comme Wallet
+  const placement = card?.design?.placement === 'poster' ? 'poster' : 'strip'
+  const art = designUrl(card, placement)
+  if (art && placement === 'poster') {
+    root.classList.add('wp-poster')
+    root.style.backgroundImage = cssUrl(art)
+    root.appendChild(primary)
+  } else if (art) {
+    const strip = el('div', 'wp-a-strip')
+    strip.style.backgroundImage = cssUrl(art)
+    strip.appendChild(primary)
+    root.appendChild(strip)
+  } else root.appendChild(primary)
 
   const secondary = []
   if (s(card.holderName)) secondary.push(['Membre', card.holderName])
@@ -269,6 +297,13 @@ export function renderGoogle(container, card = {}) {
   }
 
   root.appendChild(barcodeBox(card))
+  // Google Wallet : le design devient la grande image (heroImage) en bas de la carte
+  const hero = designUrl(card, 'strip')
+  if (hero) {
+    const h = el('div', 'wp-g-hero')
+    h.style.backgroundImage = cssUrl(hero)
+    root.appendChild(h)
+  }
   container.appendChild(root)
   return root
 }

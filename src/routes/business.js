@@ -56,7 +56,7 @@ async function wwGet(path) {
 async function walletInstallStatus(cardId) {
   const empty = { generated: false, appleDevices: 0, googleSaved: false, lastSeen: null }
   if (!process.env.WALLETWALLET_API_KEY) return empty
-  const serial = loadSerials()[cardId]
+  const serial = (await loadSerials())[cardId]
   if (!serial) return empty
   const hit = statusCache.get(cardId)
   if (hit && Date.now() - hit.at < STATUS_TTL) return hit.value
@@ -91,7 +91,7 @@ businessRouter.post('/api/cards/:id/points', async (req, res) => {
     return next
   })
   let wallet = null
-  if (walletwalletEnabled() && loadSerials()[card.id]) {
+  if (walletwalletEnabled() && (await loadSerials())[card.id]) {
     try { wallet = await syncWalletWallet(card) } catch (e) { wallet = { error: e.message } }
   }
   res.json({ card, wallet })

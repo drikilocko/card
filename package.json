@@ -9,10 +9,11 @@
     "dev": "node --watch server.js",
     "test": "node --test tests/",
     "certs:test": "node scripts/make-test-certs.mjs",
-    "test:notif": "node scripts/test-notif.mjs"
+    "test:notif": "node scripts/test-notif.mjs",
+    "vapid": "node scripts/vapid.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "dotenv": "^18.0.10",

@@ -1,12 +1,11 @@
-// Routes de l'espace client et des alertes Web Push. Monté par server.js : app.use(pushRouter).
+// Routes de l'espace client et des alertes Web Push. Monté par src/app.js : app.use(pushRouter).
 import express from 'express'
-import { resolve } from 'node:path'
 import { getCard } from '../store.js'
+import { sendHtml, baseOf } from '../html.js'
 import { getVapidPublicKey, addSubscription, removeSubscription } from '../push.js'
 
 export const pushRouter = express.Router()
 
-const PUBLIC = resolve(import.meta.dirname, '..', '..', 'public')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const B64URL = /^[A-Za-z0-9_-]+={0,2}$/
 const httpError = (status, message) => Object.assign(new Error(message), { status })
@@ -36,34 +35,35 @@ const json = express.json({ limit: '8kb' })
 // Page « espace client » (installable sur l'écran d'accueil)
 pushRouter.get('/espace/:id', async (req, res) => {
   await loadCard(req.params.id)
-  res.set('Cache-Control', 'no-cache').sendFile(resolve(PUBLIC, 'espace.html'))
+  sendHtml(res, 'espace.html')
 })
 
 // Manifeste propre à chaque carte : l'app installée rouvre directement CET espace
 pushRouter.get('/espace/:id/manifest.webmanifest', async (req, res) => {
   const card = await loadCard(req.params.id)
-  const start = `/espace/${card.id}`
+  const base = baseOf(res)
+  const start = `${base}/espace/${card.id}`
   res.type('application/manifest+json').set('Cache-Control', 'no-cache').send(JSON.stringify({
     id: start,
     name: card.organization,
     short_name: card.organization.slice(0, 12),
     description: `${card.title} ${card.organization}`,
     start_url: start,
-    scope: '/',
+    scope: `${base}/`,
     display: 'standalone',
     orientation: 'portrait',
     lang: 'fr',
     theme_color: card.colors.background,
     background_color: card.colors.background,
     icons: [
-      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: `${base}/icons/icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: `${base}/icons/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: `${base}/icons/maskable-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   }))
 })
 
-pushRouter.get('/api/push/key', (req, res) => res.json({ publicKey: getVapidPublicKey() }))
+pushRouter.get('/api/push/key', (req, res) => res.set('Cache-Control', 'no-store').json({ publicKey: getVapidPublicKey() }))
 
 pushRouter.post('/api/cards/:id/push/subscribe', json, async (req, res) => {
   const card = await loadCard(req.params.id)

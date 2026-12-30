@@ -1,5 +1,6 @@
 // Modèle commun d'une carte. Tous les modules (Apple, Google, aperçu, serveur) lisent CET objet.
 import { randomUUID } from 'node:crypto'
+import { DESIGN_IDS, PLACEMENTS } from './designs.js'
 
 export const CARD_TYPES = ['loyalty', 'membership', 'event', 'coupon']
 export const DEFAULT_PORTAL = 'https://www.dreamyyspace.com'
@@ -23,6 +24,7 @@ export const BARCODE_FORMATS = ['QR', 'PDF417', 'AZTEC', 'CODE128']
  * @property {{latitude:number,longitude:number}[]} locations  adresses de l'entreprise (10 max)
  * @property {string} nearbyText  texte affiché quand le client est à proximité
  * @property {string|null} logoPng   logo optionnel en data URL PNG (base64)
+ * @property {{id:string, placement:'strip'|'poster'}} design  illustration derrière la carte (src/designs.js)
  * @property {string} createdAt
  */
 
@@ -70,13 +72,18 @@ export function normalizeCard(input = {}, { keepId = false } = {}) {
     if (input.logoPng.length > 700_000) errors.push('Le logo est trop lourd (500 Ko max).')
     else logoPng = input.logoPng
   }
+  const d = input.design && typeof input.design === 'object' ? input.design : {}
+  const design = {
+    id: DESIGN_IDS.includes(d.id) ? d.id : 'none',
+    placement: PLACEMENTS.includes(d.placement) ? d.placement : 'strip',
+  }
   if (errors.length) { const e = new Error(errors.join(' ')); e.status = 400; throw e }
   return {
     id: keepId && typeof input.id === 'string' && /^[0-9a-f-]{36}$/.test(input.id) ? input.id : randomUUID(),
     type, organization,
     logoText: str(input.logoText, 24) || organization,
     title: str(input.title, 40) || ({ loyalty: 'Carte fidélité', membership: 'Carte membre', event: 'Billet', coupon: 'Coupon' })[type],
-    holderName, memberId, points, expires, colors, barcode, fields, portal, locations, nearbyText, logoPng,
+    holderName, memberId, points, expires, colors, barcode, fields, portal, locations, nearbyText, logoPng, design,
     createdAt: typeof input.createdAt === 'string' ? input.createdAt : new Date().toISOString(),
   }
 }
@@ -87,4 +94,5 @@ export const demoCard = () => normalizeCard({
   colors: { background: '#0f1412', foreground: '#f5f3ef', label: '#9fc7b6' },
   barcode: { format: 'QR', message: 'DS-000123' },
   fields: [{ label: 'Niveau', value: 'Or' }, { label: 'Ville', value: 'Lomé' }],
+  design: { id: 'halo', placement: 'strip' },
 })

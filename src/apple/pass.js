@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import JSZip from 'jszip'
 import { renderPassImages } from '../assets.js'
+import { applePassImages } from '../designs.js'
 import { loadAppleCredentials, signManifest } from './sign.js'
 
 // Type de carte → style de pass Apple
@@ -72,6 +73,8 @@ const sha1 = buf => createHash('sha1').update(buf).digest('hex')
 export async function buildPkpass(card, appleCfg) {
   const files = { 'pass.json': Buffer.from(JSON.stringify(buildPassJson(card, appleCfg), null, 2)) }
   Object.assign(files, await renderPassImages(card))
+  // design de la carte : strip.png (bannière derrière le champ principal) ou background.png (billet)
+  Object.assign(files, await applePassImages(card, STYLE[card.type] || 'storeCard'))
 
   // manifest.json : SHA-1 hex de chaque fichier du pass
   const manifest = Object.fromEntries(Object.entries(files).map(([name, buf]) => [name, sha1(buf)]))

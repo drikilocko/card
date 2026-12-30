@@ -3,118 +3,166 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Chemin de base de l'appli (ex. /cartes en production) : rempli par le serveur, sinon déduit de l'adresse -->
+  <meta name="app-base" content="">
   <title>Mon espace client</title>
-  <meta name="theme-color" content="#0f1412">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Ma carte">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <link rel="icon" type="image/png" href="/icons/icon-192.png">
-  <!-- Manifeste propre à la carte : /espace/<id>/manifest.webmanifest (start_url = cet espace) -->
+  <!-- Adresses relatives : la page est servie sous <base>/espace/<id> -->
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="../icons/icon-192.png">
+  <!-- Manifeste propre à la carte : <base>/espace/<id>/manifest.webmanifest (start_url = cet espace) -->
   <script>
     (function () {
-      var id = location.pathname.split('/')[2] || ''
+      var meta = document.querySelector('meta[name="app-base"]')
+      var base = ((meta && meta.content) || location.pathname.replace(/\/espace\/[^/]*\/?$/, '')).replace(/\/+$/, '')
+      var parts = location.pathname.split('/'), i = parts.lastIndexOf('espace'), id = i >= 0 ? parts[i + 1] || '' : ''
       var l = document.createElement('link')
       l.rel = 'manifest'
-      l.href = /^[0-9a-f-]{36}$/i.test(id) ? '/espace/' + id + '/manifest.webmanifest' : '/manifest.webmanifest'
+      l.href = /^[0-9a-f-]{36}$/i.test(id) ? base + '/espace/' + id + '/manifest.webmanifest' : base + '/manifest.webmanifest'
       document.head.appendChild(l)
     })()
   </script>
   <style>
-    :root { --bg: #0f1412; --fg: #f5f3ef; --label: #9fc7b6; --page: #f4f2ee; --ink: #16201c; --muted: #5d6b65; --ok: #1f7a4d; }
+    :root { color-scheme: light dark;
+      --page:#f2f2f7; --bg2:#fff; --ink:#000; --muted:rgba(60,60,67,.6); --label3:rgba(60,60,67,.3); --sep:rgba(60,60,67,.2);
+      --fill:rgba(118,118,128,.12); --blue:#007aff; --green:#34c759; --red:#ff3b30; --orange:#ff9500;
+      --cbg:#0f1412; --cfg:#f5f3ef; --clabel:#9fc7b6;
+      --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, system-ui, sans-serif;
+      --spring:cubic-bezier(.2,.9,.3,1.08); --smooth:cubic-bezier(.25,.8,.25,1); }
+    @supports (transition-timing-function: linear(0, 1)) {
+      :root { --spring:linear(0, .143, .414, .67, .856, .968, 1.021, 1.038, 1.035, 1.025, 1.015, 1.007, 1.002, 1);
+        --smooth:linear(0, .134, .374, .593, .757, .865, .931, .968, .987, .996, 1); }
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --page:#000; --bg2:#1c1c1e; --ink:#fff; --muted:rgba(235,235,245,.6); --label3:rgba(235,235,245,.3); --sep:rgba(84,84,88,.6);
+        --fill:rgba(118,118,128,.24); --blue:#0a84ff; --green:#30d158; --red:#ff453a; --orange:#ff9f0a; }
+    }
     * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
     html, body { margin: 0; }
     body {
-      font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      background: var(--page); color: var(--ink);
-      padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
-      min-height: 100vh; -webkit-text-size-adjust: 100%;
+      font: 17px/1.35 var(--font); letter-spacing: -.022em; -webkit-font-smoothing: antialiased;
+      background: var(--page); color: var(--ink); min-height: 100vh; min-height: 100dvh;
+      padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
     }
     main { max-width: 440px; margin: 0 auto; }
     .hidden { display: none !important; }
+    .large { font-size: 34px; line-height: 1.12; font-weight: 700; letter-spacing: -.03em; margin: 8px 4px 14px; }
+    .large small { display: block; font-size: 15px; font-weight: 400; letter-spacing: -.015em; color: var(--muted); margin-top: 2px; }
 
-    /* Carte */
-    .card {
-      background: var(--bg); color: var(--fg); border-radius: 20px; padding: 20px;
-      box-shadow: 0 12px 30px rgba(0,0,0,.18); min-height: 210px; display: flex; flex-direction: column; gap: 14px;
-    }
-    .card-top { display: flex; align-items: center; gap: 12px; }
-    .card-top img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; }
-    .org { font-weight: 700; font-size: 18px; }
-    .ctitle { font-size: 13px; color: var(--label); }
-    .card-mid { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-top: auto; }
-    .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--label); }
-    .val { font-size: 17px; font-weight: 600; word-break: break-word; }
-    .pts .val { font-size: 34px; font-weight: 800; line-height: 1; }
-    .right { text-align: right; }
+    /* Carte façon Apple Wallet */
+    .cwrap { container-type: inline-size; }
+    .card { position: relative; overflow: hidden; isolation: isolate; border-radius: 16px;
+      background: var(--cbg); color: var(--cfg); padding: 4.4cqw 4.8cqw 4.8cqw; display: flex; flex-direction: column; gap: 2.4cqw;
+      box-shadow: 0 .5px 0 rgba(255,255,255,.18) inset, 0 2px 4px rgba(0,0,0,.08), 0 22px 44px -18px rgba(0,0,0,.5);
+      animation: pass-in .75s var(--spring) both; }
+    .card::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+      background: linear-gradient(118deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 28%, rgba(255,255,255,0) 46%, rgba(0,0,0,0) 70%, rgba(0,0,0,.12)); }
+    .card > * { position: relative; z-index: 2; min-width: 0; }
+    .card .c-bg { position: absolute; inset: 0; z-index: 0; background-size: cover; background-position: center; display: none; }
+    .card.poster .c-bg { display: block; }
+    .card.poster .c-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.28), transparent 35%, transparent 60%, rgba(0,0,0,.35)); }
+    .card.poster, .card.strip .c-strip { text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+    @keyframes pass-in { from { transform: translateY(20px) scale(.95); opacity: 0 } 40% { opacity: 1 } }
+    .card-top { display: flex; align-items: center; gap: 2.6cqw; height: 11cqw; }
+    .card-top img { height: 9.4cqw; max-width: 34cqw; object-fit: contain; border-radius: 1.6cqw; }
+    .org { flex: 1; min-width: 0; font-weight: 600; font-size: 5cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lbl { font-size: 2.9cqw; line-height: 1.25; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; color: var(--clabel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .val { font-size: 4.8cqw; font-weight: 500; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .right { text-align: right; flex: none; }
+    .card-top .val { font-size: 5.6cqw; font-weight: 600; }
+    .c-strip { margin: 0 -4.8cqw; padding: 0 4.8cqw; height: 28cqw; display: flex; align-items: center; background-size: cover; background-position: center; }
+    .c-strip .pv { font-size: 11cqw; line-height: 1.05; font-weight: 400; letter-spacing: -.03em; }
+    .card-mid { display: flex; justify-content: space-between; gap: 3cqw; }
+    .card-mid > div { min-width: 0; }
 
-    /* Bloc alertes */
-    .panel { background: #fff; border-radius: 18px; padding: 20px; margin-top: 18px; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
-    .panel h2 { margin: 0 0 6px; font-size: 19px; }
-    .panel p { margin: 0 0 14px; color: var(--muted); }
+    /* Listes groupées iOS */
+    .panel { background: var(--bg2); border-radius: 14px; padding: 18px 16px 16px; margin-top: 22px; animation: rise .55s var(--smooth) both; animation-delay: .12s; }
+    @keyframes rise { from { transform: translateY(10px); opacity: 0 } }
+    .panel h2 { margin: 0 0 4px; font-size: 20px; font-weight: 700; letter-spacing: -.025em; }
+    .panel p { margin: 0 0 14px; color: var(--muted); font-size: 15px; line-height: 1.35; }
+    .head-ico { width: 46px; height: 46px; border-radius: 11px; display: grid; place-items: center; margin-bottom: 10px; color: #fff; background: var(--red); }
+    .head-ico svg { width: 26px; height: 26px; }
     .btn {
-      display: block; width: 100%; border: 0; border-radius: 14px; padding: 17px 18px;
-      font: inherit; font-size: 18px; font-weight: 700; cursor: pointer;
-      background: var(--bg); color: var(--fg); text-align: center; text-decoration: none;
+      display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; border: 0; border-radius: 14px; padding: 0 18px;
+      font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+      background: var(--blue); color: #fff; text-align: center; text-decoration: none; transition: transform .45s var(--spring), opacity .2s;
     }
-    .btn:disabled { opacity: .6; cursor: default; }
-    .btn.ghost { background: transparent; color: var(--muted); font-size: 14px; font-weight: 500; padding: 10px; margin-top: 6px; }
-    .ok { display: flex; align-items: center; gap: 10px; color: var(--ok); font-weight: 700; font-size: 19px; }
-    .ok .dot { width: 30px; height: 30px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; font-size: 17px; }
-    ol.steps { margin: 6px 0 4px; padding: 0; list-style: none; counter-reset: s; }
-    ol.steps li { counter-increment: s; display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid #eee; }
-    ol.steps li:first-child { border-top: 0; }
+    .btn:active { transform: scale(.96); transition-duration: .12s; }
+    .btn svg { width: 20px; height: 20px; flex: none; }
+    .btn:disabled { opacity: .55; cursor: default; }
+    .btn.ghost { background: transparent; color: var(--red); font-size: 15px; font-weight: 400; min-height: 40px; margin-top: 4px; }
+    .ok { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; }
+    .ok svg { width: 28px; height: 28px; color: var(--green); flex: none; }
+    ol.steps { margin: 4px 0 2px; padding: 0; list-style: none; counter-reset: s; }
+    ol.steps li { counter-increment: s; display: flex; gap: 12px; align-items: flex-start; padding: 11px 0; font-size: 15px; line-height: 1.35; }
+    ol.steps li + li { box-shadow: 0 -.5px 0 var(--sep); }
     ol.steps li::before {
-      content: counter(s); flex: 0 0 28px; height: 28px; border-radius: 50%;
-      background: var(--bg); color: var(--fg); display: grid; place-items: center; font-weight: 700; font-size: 14px;
+      content: counter(s); flex: 0 0 24px; height: 24px; border-radius: 50%;
+      background: var(--blue); color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 13px;
     }
     .ico { display: inline-block; vertical-align: -4px; width: 20px; height: 20px; }
-    .msg { font-size: 14px; color: #b42318; margin-top: 10px; }
-    .links { margin-top: 18px; display: grid; gap: 10px; }
-    .link { display: block; text-align: center; padding: 14px; border-radius: 14px; background: #fff; color: var(--ink); font-weight: 600; text-decoration: none; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+    .msg { font-size: 14px; color: var(--red); margin-top: 10px; }
+    .links { margin-top: 22px; background: var(--bg2); border-radius: 14px; overflow: hidden; animation: rise .55s var(--smooth) both; animation-delay: .18s; }
+    .link { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px 0 14px; color: var(--ink); font-size: 17px; text-decoration: none; position: relative; }
+    .link + .link::before { content: ""; position: absolute; top: 0; left: 56px; right: 0; border-top: .5px solid var(--sep); }
+    .link:active { background: var(--fill); }
+    .link .li { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; color: #fff; flex: none; }
+    .link .li svg { width: 18px; height: 18px; }
+    .link span.t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .link .chev { width: 8px; height: 14px; color: var(--label3); flex: none; }
     .foot { text-align: center; font-size: 12px; color: var(--muted); margin-top: 22px; }
-    .err { text-align: center; padding: 60px 10px; color: var(--muted); }
+    .err { text-align: center; padding: 80px 10px; color: var(--muted); }
+    .spin { width: 22px; height: 22px; animation: spin 1s steps(8) infinite; color: var(--muted); display: block; margin: 0 auto 10px; }
+    @keyframes spin { to { transform: rotate(360deg) } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bell" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5a6 6 0 00-6 6v4.2L4.2 15.6c-.5.8.1 1.9 1 1.9h13.6c.9 0 1.5-1.1 1-1.9L18 12.7V8.5a6 6 0 00-6-6zM9.5 19a2.5 2.5 0 005 0z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7.2 12.4l3.2 3.1 6.4-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3.2 3.6 3.2 15.4 0 19M12 2.5c-3.2 3.6-3.2 15.4 0 19"/></g></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="1.6" fill="#fff" opacity=".55"/><rect x="3" y="7" width="18" height="7" rx="1.6" fill="#fff" opacity=".8"/><path d="M2 11h5c1 0 1.6 2 5 2s4-2 5-2h5v7a2 2 0 01-2 2H4a2 2 0 01-2-2z" fill="#fff"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 8 14"><path d="M1.5 1.5L6.5 7l-5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-spin" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 2.5v4.5"/><path d="M18.7 5.3l-3.2 3.2" opacity=".85"/><path d="M21.5 12H17" opacity=".72"/><path d="M18.7 18.7l-3.2-3.2" opacity=".6"/><path d="M12 21.5V17" opacity=".48"/><path d="M5.3 18.7l3.2-3.2" opacity=".36"/><path d="M2.5 12H7" opacity=".26"/><path d="M5.3 5.3l3.2 3.2" opacity=".18"/></g></symbol>
+</svg>
 <main>
-  <div id="loading" class="err">Chargement…</div>
+  <div id="loading" class="err"><svg class="spin" aria-hidden="true"><use href="#i-spin"/></svg>Chargement…</div>
   <div id="notfound" class="err hidden">Carte introuvable. Vérifiez le lien reçu.</div>
 
   <div id="app" class="hidden">
-    <section class="card" aria-label="Ma carte">
+    <h1 class="large">Mon espace<small id="sub"></small></h1>
+    <div class="cwrap"><section class="card" id="card" aria-label="Ma carte">
+      <div class="c-bg" id="cbg"></div>
       <div class="card-top">
         <img id="logo" class="hidden" alt="">
-        <div>
-          <div class="org" id="org"></div>
-          <div class="ctitle" id="ctitle"></div>
-        </div>
+        <div class="org" id="org"></div>
+        <div class="right hidden" id="ptsBox"><div class="lbl">Points</div><div class="val" id="points"></div></div>
       </div>
+      <div class="c-strip" id="cstrip"><div style="min-width:0"><div class="lbl">Membre</div><div class="val pv" id="holder"></div></div></div>
       <div class="card-mid">
-        <div>
-          <div class="lbl">Membre</div>
-          <div class="val" id="holder"></div>
-          <div class="lbl" style="margin-top:8px">N° de membre</div>
-          <div class="val" id="member"></div>
-        </div>
-        <div class="pts right hidden" id="ptsBox">
-          <div class="lbl">Points</div>
-          <div class="val" id="points"></div>
-        </div>
+        <div><div class="lbl">Carte</div><div class="val" id="ctitle"></div></div>
+        <div class="right"><div class="lbl">N° de membre</div><div class="val" id="member"></div></div>
       </div>
-    </section>
+    </section></div>
 
     <!-- Alertes : un seul de ces blocs est visible -->
     <section class="panel hidden" id="st-ready">
+      <div class="head-ico" aria-hidden="true"><svg><use href="#i-bell"/></svg></div>
       <h2>Recevez nos alertes</h2>
       <p>Offres, points gagnés, commande prête : votre téléphone sonne à chaque nouveau message.</p>
-      <button class="btn" id="enable">🔔 Activer les alertes</button>
-      <div class="msg hidden" id="enableMsg"></div>
+      <button class="btn" id="enable"><svg aria-hidden="true"><use href="#i-bell"/></svg><span id="enableTxt">Activer les alertes</span></button>
+      <div class="msg hidden" id="enableMsg" role="alert"></div>
     </section>
 
     <section class="panel hidden" id="st-on">
-      <div class="ok"><span class="dot">✓</span> Alertes activées ✓</div>
+      <div class="ok" role="status"><svg aria-hidden="true"><use href="#i-check"/></svg>Alertes activées</div>
       <p style="margin-top:8px">Vous recevrez nos messages sur ce téléphone, même quand l'écran est verrouillé.</p>
       <button class="btn ghost" id="disable">Ne plus recevoir les alertes</button>
     </section>
@@ -124,10 +172,10 @@
       <p>Sur iPhone, les alertes ne marchent que depuis l'icône sur l'écran d'accueil. Ça prend 10 secondes :</p>
       <ol class="steps">
         <li><span>Touchez le bouton <b>Partager</b>
-          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
           en bas de l'écran (ou en haut sur iPad).</span></li>
         <li><span>Faites défiler et touchez <b>Sur l'écran d'accueil</b>
-          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>.</span></li>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>.</span></li>
         <li><span>Touchez <b>Ajouter</b>, puis ouvrez la nouvelle icône <b id="iosName">de la carte</b> sur votre écran d'accueil.</span></li>
         <li><span>Dans l'app, touchez <b>Activer les alertes</b> et choisissez <b>Autoriser</b>.</span></li>
       </ol>
@@ -154,13 +202,13 @@
       <p>Ce navigateur ne peut pas recevoir d'alertes. Ouvrez ce lien dans <b>Chrome</b> (Android) ou <b>Safari</b> (iPhone).</p>
     </section>
 
-    <div class="links">
-      <a class="link" id="portal" target="_blank" rel="noopener">Notre site</a>
-      <a class="link" id="wallet">Ajouter à mon Wallet</a>
-    </div>
+    <nav class="links" aria-label="Liens">
+      <a class="link" id="portal" target="_blank" rel="noopener"><span class="li" style="background:var(--blue)"><svg aria-hidden="true"><use href="#i-globe"/></svg></span><span class="t" id="portalTxt">Notre site</span><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
+      <a class="link" id="wallet"><span class="li" style="background:linear-gradient(160deg,#3a3a3c,#000);box-shadow:0 0 0 .5px rgba(255,255,255,.25) inset"><svg aria-hidden="true"><use href="#i-wallet"/></svg></span><span class="t">Ajouter à mon Wallet</span><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
+    </nav>
     <div class="foot">Espace client · <span id="footOrg"></span></div>
   </div>
 </main>
-<script type="module" src="/espace.js"></script>
+<script type="module" src="../espace.js"></script>
 </body>
 </html>

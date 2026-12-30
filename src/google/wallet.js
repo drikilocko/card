@@ -1,6 +1,7 @@
 // Google Wallet : carte « Generic pass » (genericClass / genericObject) + lien « Ajouter à Google Wallet ».
 // Signature JWT RS256 avec node:crypto (pas de dépendance googleapis).
 import { sign } from 'node:crypto'
+import { normalizeBasePath } from '../config.js'
 
 const CLASS_SUFFIX = 'dreamcard_v1'
 const BARCODE_TYPES = { QR: 'QR_CODE', PDF417: 'PDF_417', AZTEC: 'AZTEC', CODE128: 'CODE_128' }
@@ -34,6 +35,14 @@ export function buildGenericObject(card, googleCfg, publicUrl = '') {
     obj.logo = {
       sourceUri: { uri: `${base}/api/cards/${card.id}/google-logo.png` },
       contentDescription: loc(card.organization),
+    }
+    // design de la carte : grande image (bannière) sous l'en-tête
+    if (card.design?.id && card.design.id !== 'none') {
+      const prefix = normalizeBasePath(process.env.BASE_PATH)
+      obj.heroImage = {
+        sourceUri: { uri: `${base}${prefix}/api/cards/${card.id}/design/strip.png` },
+        contentDescription: loc(card.organization),
+      }
     }
   }
 

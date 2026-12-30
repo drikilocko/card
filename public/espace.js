@@ -1,6 +1,9 @@
 // Espace client : affiche la carte et active les alertes Web Push (elles sonnent, gratuitement).
 const $ = id => document.getElementById(id)
-const id = location.pathname.split('/')[2] || ''
+// Base de l'appli (/cartes en production) : toutes les adresses sont construites à partir d'elle
+const BASE = (document.querySelector('meta[name="app-base"]')?.content
+  || location.pathname.replace(/\/espace\/[^/]*\/?$/, '')).replace(/\/+$/, '')
+const id = (() => { const p = location.pathname.split('/'), i = p.lastIndexOf('espace'); return i >= 0 ? p[i + 1] || '' : '' })()
 const STATES = ['st-ready', 'st-on', 'st-ios', 'st-ios-safari', 'st-ios-old', 'st-denied', 'st-unsupported']
 const show = name => STATES.forEach(s => $(s).classList.toggle('hidden', s !== name))
 
@@ -21,38 +24,52 @@ function keyBytes(b64) {
   return Uint8Array.from(raw, c => c.charCodeAt(0))
 }
 
-const api = (path, body) => fetch(path, {
+const api = (path, body) => fetch(BASE + path, {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
 }).then(async r => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Erreur serveur.'); return r.json() })
 
 // ---------- Affichage de la carte ----------
 function renderCard(card) {
   const root = document.documentElement.style
-  root.setProperty('--bg', card.colors.background)
-  root.setProperty('--fg', card.colors.foreground)
-  root.setProperty('--label', card.colors.label)
-  document.querySelector('meta[name=theme-color]').content = card.colors.background
+  root.setProperty('--cbg', card.colors.background)
+  root.setProperty('--cfg', card.colors.foreground)
+  root.setProperty('--clabel', card.colors.label)
   document.title = `${card.organization} · Mon espace`
   $('org').textContent = card.organization
   $('ctitle').textContent = card.title
+  $('sub').textContent = card.organization
   $('holder').textContent = card.holderName || '—'
   $('member').textContent = card.memberId
   if (card.points != null) { $('points').textContent = card.points; $('ptsBox').classList.remove('hidden') }
   if (card.logoPng) { $('logo').src = card.logoPng; $('logo').classList.remove('hidden') }
+  renderDesign(card)
   $('portal').href = card.portal.url
-  $('portal').textContent = card.portal.label || 'Notre site'
-  $('wallet').href = `/c/${card.id}`
+  $('portalTxt').textContent = card.portal.label || 'Notre site'
+  $('wallet').href = `${BASE}/c/${encodeURIComponent(card.id)}`
   $('footOrg').textContent = card.organization
   $('iosName').textContent = `« ${card.organization} »`
+}
+
+// Visuel de la carte (bandeau ou fond) ; image absente → couleur unie
+function renderDesign(card) {
+  const d = card.design
+  if (!d || typeof d.id !== 'string' || !d.id || d.id === 'none') return
+  const placement = d.placement === 'poster' ? 'poster' : 'strip'
+  const img = new Image()
+  img.onload = () => {
+    $(placement === 'poster' ? 'cbg' : 'cstrip').style.backgroundImage = `url("${img.src.replace(/["\\\n]/g, '\\$&')}")`
+    $('card').classList.add(placement)
+  }
+  img.src = `${BASE}/api/cards/${encodeURIComponent(card.id)}/design/preview.png?d=${encodeURIComponent(d.id)}-${placement}`
 }
 
 // ---------- Alertes ----------
 let reg = null, publicKey = null
 
 async function prepare() {
-  reg = await navigator.serviceWorker.register('/sw.js')
+  reg = await navigator.serviceWorker.register(BASE + '/sw.js', { scope: BASE + '/' })
   await navigator.serviceWorker.ready
-  publicKey = (await fetch('/api/push/key').then(r => r.json())).publicKey
+  publicKey = (await fetch(BASE + '/api/push/key').then(r => r.json())).publicKey
 }
 
 async function refreshState() {
@@ -68,7 +85,7 @@ async function enable() {
   const btn = $('enable'), msg = $('enableMsg')
   msg.classList.add('hidden')
   btn.disabled = true
-  btn.textContent = 'Activation…'
+  $('enableTxt').textContent = 'Activation…'
   try {
     // Demande d'autorisation tout de suite (iOS exige qu'elle suive directement le toucher)
     const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
@@ -89,7 +106,7 @@ async function enable() {
     msg.classList.remove('hidden')
   } finally {
     btn.disabled = false
-    btn.textContent = '🔔 Activer les alertes'
+    $('enableTxt').textContent = 'Activer les alertes'
   }
 }
 
@@ -104,7 +121,7 @@ async function disable() {
 
 // ---------- Démarrage ----------
 async function main() {
-  const r = await fetch(`/api/cards/${encodeURIComponent(id)}`).catch(() => null)
+  const r = await fetch(`${BASE}/api/cards/${encodeURIComponent(id)}`).catch(() => null)
   $('loading').classList.add('hidden')
   if (!r || !r.ok) return $('notfound').classList.remove('hidden')
   renderCard(await r.json())
