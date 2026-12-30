@@ -4,3 +4,4 @@ certs/*
 !certs/README.md
 data/*.json
 *.pkpass
+.env.vercel
