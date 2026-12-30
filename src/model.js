@@ -94,5 +94,5 @@ export const demoCard = () => normalizeCard({
   colors: { background: '#0f1412', foreground: '#f5f3ef', label: '#9fc7b6' },
   barcode: { format: 'QR', message: 'DS-000123' },
   fields: [{ label: 'Niveau', value: 'Or' }, { label: 'Ville', value: 'Lomé' }],
-  design: { id: 'halo', placement: 'strip' },
+  design: { id: 'none', placement: 'strip' },
 })
