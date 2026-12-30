@@ -8,7 +8,9 @@ import { resolve, dirname } from 'node:path'
 
 const BASE = process.env.WALLETWALLET_BASE_URL || 'https://api.walletwallet.dev'
 const key = () => process.env.WALLETWALLET_API_KEY || ''
-const pro = () => process.env.WALLETWALLET_PRO === '1'
+// Couleur et logo personnalisés : offre Pro (ou essai). Si WalletWallet les refuse, on repasse
+// automatiquement en couleur prédéfinie sans logo.
+let proRefused = process.env.WALLETWALLET_PRO === '0'
 export const walletwalletEnabled = () => /^ww_(live|test)_/.test(key())
 
 // Couleur prédéfinie la plus proche du fond choisi (offre gratuite)
@@ -28,7 +30,7 @@ const FORMATS = { QR: 'QR', PDF417: 'PDF417', AZTEC: 'Aztec', CODE128: 'Code128'
 
 /** Carte (src/model.js) → corps de requête WalletWallet */
 // message : texte du champ « Message » au dos ; le changer envoie une notification (changeMessage %@)
-export function toWalletWallet(card, message = `Bienvenue chez ${card.organization} !`) {
+export function toWalletWallet(card, message = `Bienvenue chez ${card.organization} !`, { brand = !proRefused } = {}) {
   const days = card.expires ? Math.ceil((new Date(`${card.expires}T23:59:59Z`) - Date.now()) / 864e5) : null
   const body = {
     organizationName: card.organization,
@@ -51,54 +53,111 @@ export function toWalletWallet(card, message = `Bienvenue chez ${card.organizati
     ],
   }
   if (days && days >= 1 && days <= 3650) body.expirationDays = days
-  if (pro()) {
+  if (brand) {
     body.color = card.colors.background
     if (card.logoPng) body.logoURL = card.logoPng
   } else body.colorPreset = nearestPreset(card.colors.background)
   return body
 }
 
-// Cache : même carte, même contenu → on réutilise la carte déjà créée (pas de quota consommé).
-// Les numéros de série sont gardés dans data/walletwallet.json pour pouvoir notifier après un redémarrage.
+// Registre des cartes WalletWallet (data/walletwallet.json) : id de carte → { serial, hash, message }.
+// Une carte n'est créée qu'UNE fois chez WalletWallet ; ensuite on la met à jour (PUT) : le téléphone
+// reçoit la nouvelle version et une notification pour chaque champ modifié (points, message).
 const SERIALS = resolve(import.meta.dirname, '..', 'data', 'walletwallet.json')
-const cache = new Map()
-const loadSerials = () => { try { return JSON.parse(readFileSync(SERIALS, 'utf8')) } catch { return {} } }
-const saveSerial = (id, serial) => { const all = loadSerials(); all[id] = serial; mkdirSync(dirname(SERIALS), { recursive: true }); writeFileSync(SERIALS, JSON.stringify(all, null, 1)) }
+const readAll = () => { try { return JSON.parse(readFileSync(SERIALS, 'utf8')) } catch { return {} } }
+const writeAll = all => { mkdirSync(dirname(SERIALS), { recursive: true }); writeFileSync(SERIALS, JSON.stringify(all, null, 1)) }
+const getEntry = id => { const e = readAll()[id]; return typeof e === 'string' ? { serial: e } : e || null }
+const setEntry = (id, entry) => { const all = readAll(); all[id] = entry; writeAll(all) }
+const dropEntry = id => { const all = readAll(); delete all[id]; writeAll(all) }
+export const loadSerials = () => Object.fromEntries(Object.keys(readAll()).map(id => [id, getEntry(id).serial]))
+
 const api = (path, method, body) => fetch(`${BASE}${path}`, {
   method, headers: { Authorization: `Bearer ${key()}`, 'Content-Type': 'application/json' },
-  body: JSON.stringify(body), signal: AbortSignal.timeout(20000),
+  body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000),
 })
 const wwError = async res => {
   const data = await res.json().catch(() => ({}))
   const msg = { 401: 'clé WalletWallet refusée', 404: 'carte inconnue chez WalletWallet', 429: 'quota WalletWallet atteint ce mois-ci' }[res.status] || data.error || `erreur ${res.status}`
   return Object.assign(new Error(`WalletWallet : ${msg}.`), { status: 502 })
 }
+const hashOf = body => createHash('sha256').update(JSON.stringify(body)).digest('hex')
+const ensureOn = () => { if (!walletwalletEnabled()) throw Object.assign(new Error('WalletWallet non configuré (WALLETWALLET_API_KEY).'), { status: 503 }) }
 
-/** Crée (ou réutilise) la carte chez WalletWallet → { serialNumber, pkpass: Buffer, googleSaveUrl, shareUrl } */
-export async function getWalletWalletPass(card) {
-  if (!walletwalletEnabled()) throw Object.assign(new Error('WalletWallet non configuré (WALLETWALLET_API_KEY).'), { status: 503 })
-  const body = toWalletWallet(card)
-  const hash = createHash('sha256').update(JSON.stringify(body)).digest('hex')
-  const hit = cache.get(card.id)
-  if (hit && hit.hash === hash) return hit.pass
-  const res = await api('/api/passes', 'POST', body)
+// Envoi avec repli : si la couleur/le logo sont refusés (fin de l'essai Pro), on renvoie sans.
+async function send(path, method, card, message) {
+  let body = toWalletWallet(card, message)
+  let res = await api(path, method, body)
+  if (res.status === 400 && !proRefused) {
+    const err = await res.clone().json().catch(() => ({}))
+    if (/pro plan|only available/i.test(err.error || '')) {
+      proRefused = true
+      body = toWalletWallet(card, message)
+      res = await api(path, method, body)
+    }
+  }
   if (!res.ok) throw await wwError(res)
-  const data = await res.json()
-  const pass = { serialNumber: data.serialNumber, pkpass: Buffer.from(data.applePass || '', 'base64'), googleSaveUrl: data.googleSaveUrl || null, shareUrl: data.shareUrl || null }
-  cache.set(card.id, { hash, pass })
-  saveSerial(card.id, pass.serialNumber)
-  return pass
+  return { data: await res.json(), hash: hashOf(body) }
 }
 
-/** Envoie une notification : met à jour le champ « Message » de la carte déjà ajoutée au téléphone.
- *  → { serialNumber, notifiedDevices, unchanged } */
+const passCache = new Map()   // serial → { hash, pkpass }
+
+/** Carte pour le téléphone → { serialNumber, pkpass: Buffer, googleSaveUrl, shareUrl }.
+ *  1re fois : création ; ensuite : même carte (même numéro de série), mise à jour si besoin. */
+export async function getWalletWalletPass(card) {
+  ensureOn()
+  let entry = getEntry(card.id)
+  if (!entry) {
+    const message = `Bienvenue chez ${card.organization} !`
+    const { data, hash } = await send('/api/passes', 'POST', card, message)
+    entry = { serial: data.serialNumber, hash, message }
+    setEntry(card.id, entry)
+    const pkpass = Buffer.from(data.applePass || '', 'base64')
+    passCache.set(entry.serial, { hash, pkpass })
+    return { serialNumber: entry.serial, pkpass, googleSaveUrl: data.googleSaveUrl || null, shareUrl: data.shareUrl || null }
+  }
+  await syncWalletWallet(card)
+  entry = getEntry(card.id)
+  let cached = passCache.get(entry.serial)
+  if (!cached || cached.hash !== entry.hash) {
+    const r = await fetch(`${BASE}/p/${encodeURIComponent(entry.serial)}/apple.pkpass`, { signal: AbortSignal.timeout(20000) })
+    if (!r.ok) throw await wwError(r)
+    cached = { hash: entry.hash, pkpass: Buffer.from(await r.arrayBuffer()) }
+    passCache.set(entry.serial, cached)
+  }
+  const info = await (await api(`/api/passes/${encodeURIComponent(entry.serial)}`, 'GET')).json().catch(() => ({}))
+  return { serialNumber: entry.serial, pkpass: cached.pkpass, googleSaveUrl: info.googleSaveUrl || null, shareUrl: `https://pass.walletwallet.dev/p/${entry.serial}` }
+}
+
+/** Pousse la version actuelle de la carte vers les téléphones (points, nom, couleur…).
+ *  message : nouveau texte du champ « Message » (→ notification). Sans message, on garde l'ancien.
+ *  → { serialNumber, notifiedDevices, unchanged } ou null si la carte n'a jamais été générée. */
+export async function syncWalletWallet(card, message) {
+  ensureOn()
+  const entry = getEntry(card.id)
+  if (!entry) return null
+  const msg = message ?? entry.message ?? `Bienvenue chez ${card.organization} !`
+  if (!message && entry.hash && entry.hash === hashOf(toWalletWallet(card, msg))) return { serialNumber: entry.serial, notifiedDevices: 0, unchanged: true }
+  const { data, hash } = await send(`/api/passes/${encodeURIComponent(entry.serial)}`, 'PUT', card, msg)
+  setEntry(card.id, { serial: entry.serial, hash, message: msg })
+  return data
+}
+
+/** Notification : nouveau message sur la carte déjà ajoutée au téléphone. */
 export async function notifyWalletWallet(card, message) {
-  if (!walletwalletEnabled()) throw Object.assign(new Error('WalletWallet non configuré (WALLETWALLET_API_KEY).'), { status: 503 })
-  const serial = loadSerials()[card.id]
-  if (!serial) throw Object.assign(new Error("Cette carte n'a pas encore été générée : ouvrez d'abord son lien pour l'ajouter au téléphone."), { status: 409 })
-  const res = await api(`/api/passes/${encodeURIComponent(serial)}`, 'PUT', toWalletWallet(card, message))
-  if (!res.ok) throw await wwError(res)
-  return res.json()
+  const r = await syncWalletWallet(card, message)
+  if (!r) throw Object.assign(new Error("Cette carte n'a pas encore été générée : ouvrez d'abord son lien pour l'ajouter au téléphone."), { status: 409 })
+  return r
+}
+
+/** Supprime la carte chez WalletWallet : elle devient invalide sur les téléphones. */
+export async function revokeWalletWallet(cardId) {
+  ensureOn()
+  const entry = getEntry(cardId)
+  if (!entry) return false
+  const res = await api(`/api/passes/${encodeURIComponent(entry.serial)}`, 'DELETE')
+  if (!res.ok && res.status !== 404) throw await wwError(res)
+  dropEntry(cardId)
+  return true
 }
 
 // ---------------------------------------------------------------------------

@@ -9,7 +9,8 @@ import { buildPkpass } from './src/apple/pass.js'
 import { createSaveUrl } from './src/google/wallet.js'
 import { renderGoogleLogo } from './src/assets.js'
 import QRCode from 'qrcode'
-import { walletwalletEnabled, getWalletWalletPass, notifyWalletWallet, startWelcomeWatcher } from './src/walletwallet.js'
+import { readFileSync } from 'node:fs'
+import { walletwalletEnabled, getWalletWalletPass, notifyWalletWallet, startWelcomeWatcher, syncWalletWallet, revokeWalletWallet } from './src/walletwallet.js'
 
 export const app = express()
 app.disable('x-powered-by')
@@ -48,7 +49,9 @@ app.get('/api/status', (req, res) => {
   const s = status(), ww = walletwalletEnabled()
   res.json({ apple: s.apple || ww, google: s.google || ww, provider: ww && !s.apple ? 'walletwallet' : 'propre', publicUrl: config.publicUrl })
 })
-app.get('/api/demo', (req, res) => res.json(demoCard()))
+// Carte de démo avec le logo Dreamspace
+const DREAMSPACE_LOGO = (() => { try { return 'data:image/png;base64,' + readFileSync(resolve(import.meta.dirname, 'public/brand/dreamspace-logo.png')).toString('base64') } catch { return null } })()
+app.get('/api/demo', (req, res) => res.json({ ...demoCard(), logoPng: DREAMSPACE_LOGO }))
 
 app.get('/api/cards', async (req, res) => res.json(await listCards()))
 
@@ -78,11 +81,18 @@ app.put('/api/cards/:id', async (req, res) => {
   const card = normalizeCard({ ...(req.body || {}), id: old.id, createdAt: old.createdAt }, { keepId: true })
   await assertUnique(card)
   await saveCard(card)
-  res.json(card)
+  // carte déjà sur des téléphones → on pousse la nouvelle version (notification si les points changent)
+  let wallet = null
+  if (walletwalletEnabled()) {
+    try { wallet = await syncWalletWallet(card) } catch (e) { wallet = { error: e.message } }
+  }
+  res.json({ ...card, wallet })
 })
 
 app.delete('/api/cards/:id', async (req, res) => {
   const card = await loadCard(req.params.id)
+  // supprimée aussi chez WalletWallet : la carte devient invalide sur les téléphones
+  if (walletwalletEnabled()) await revokeWalletWallet(card.id).catch(e => console.error(e.message))
   await deleteCard(card.id)
   res.status(204).end()
 })

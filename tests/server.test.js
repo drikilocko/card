@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 const dir = mkdtempSync(join(tmpdir(), 'server-'))
 process.env.DATA_FILE = join(dir, 'cards.json')
+process.env.WALLETWALLET_API_KEY = ''   // jamais d'appel réel à WalletWallet pendant les tests
 const { app } = await import('../server.js')
 const { _resetForTests } = await import('../src/store.js')
 _resetForTests(process.env.DATA_FILE)
