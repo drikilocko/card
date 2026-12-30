@@ -4,6 +4,7 @@ import JSZip from 'jszip'
 import { renderPassImages } from '../assets.js'
 import { applePassImages } from '../designs.js'
 import { loadAppleCredentials, signManifest } from './sign.js'
+import { espaceUrl } from '../config.js'
 
 // Type de carte → style de pass Apple
 const STYLE = { loyalty: 'storeCard', membership: 'generic', event: 'eventTicket', coupon: 'coupon' }
@@ -33,6 +34,12 @@ export function buildPassJson(card, appleCfg) {
   if (card.portal?.url) backFields.unshift({
     key: 'portal', label: card.portal.label, value: card.portal.url,
     attributedValue: `<a href="${card.portal.url}">${card.portal.url.replace(/^https:\/\//, '').replace(/\/$/, '')}</a>`,
+  })
+
+  const espace = espaceUrl(card.id)
+  if (espace) backFields.unshift({
+    key: 'espace', label: 'Mon espace',  value: espace,
+    attributedValue: `<a href="${espace}">Ouvrir mon espace client</a>`,
   })
 
   const barcode = {

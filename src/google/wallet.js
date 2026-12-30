@@ -1,7 +1,7 @@
 // Google Wallet : carte « Generic pass » (genericClass / genericObject) + lien « Ajouter à Google Wallet ».
 // Signature JWT RS256 avec node:crypto (pas de dépendance googleapis).
 import { sign } from 'node:crypto'
-import { normalizeBasePath } from '../config.js'
+import { normalizeBasePath, espaceUrl } from '../config.js'
 
 const CLASS_SUFFIX = 'dreamcard_v1'
 const BARCODE_TYPES = { QR: 'QR_CODE', PDF417: 'PDF_417', AZTEC: 'AZTEC', CODE128: 'CODE_128' }
@@ -61,7 +61,10 @@ export function buildGenericObject(card, googleCfg, publicUrl = '') {
   if (card.expires) modules.push({ id: 'expires', header: 'Expire le', body: card.expires.split('-').reverse().join('/') })
   ;(card.fields || []).forEach((f, i) => modules.push({ id: `field_${i}_${safeId(f.key)}`, header: f.label, body: f.value }))
   if (modules.length) obj.textModulesData = modules
-  if (card.portal?.url) obj.linksModuleData = { uris: [{ id: 'portal', uri: card.portal.url, description: card.portal.label }] }
+  const uris = []
+  if (espaceUrl(card.id)) uris.push({ id: 'espace', uri: espaceUrl(card.id), description: 'Mon espace' })
+  if (card.portal?.url) uris.push({ id: 'portal', uri: card.portal.url, description: card.portal.label })
+  if (uris.length) obj.linksModuleData = { uris }
 
   if (card.expires) obj.validTimeInterval = { end: { date: `${card.expires}T23:59:59Z` } }
   return obj

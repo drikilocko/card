@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { designDataUri } from './designs.js'
 import { kv } from './kv.js'
+import { espaceUrl } from './config.js'
 
 const BASE = process.env.WALLETWALLET_BASE_URL || 'https://api.walletwallet.dev'
 const key = () => process.env.WALLETWALLET_API_KEY || ''
@@ -49,6 +50,7 @@ export function toWalletWallet(card, message = `Bienvenue chez ${card.organizati
     ].filter(Boolean),
     backFields: [
       { label: 'Message', value: message, changeMessage: '%@' },
+      ...(espaceUrl(card.id) ? [{ label: 'Mon espace', value: espaceUrl(card.id) }] : []),
       ...(card.portal?.url ? [{ label: card.portal.label, value: card.portal.url }] : []),
       ...card.fields.slice(2).map(f => ({ label: f.label, value: f.value })),
     ],

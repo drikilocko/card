@@ -50,3 +50,8 @@ export const status = () => ({
   apple: Boolean(config.apple.certPem && config.apple.keyPem && config.apple.wwdrPem),
   google: Boolean(config.google.issuerId && config.google.serviceAccount?.private_key),
 })
+
+/** Lien « Mon espace » du client (https seulement : jamais d'adresse locale sur une carte). */
+export function espaceUrl(id) {
+  return config.publicBase.startsWith('https://') ? `${config.publicBase}/espace/${id}` : ''
+}
