@@ -3,6 +3,7 @@
 //
 // Préfixe : toutes les routes répondent sous BASE_PATH (ex. /cartes, derrière le proxy du
 // portfolio) ET sans préfixe (visite directe de l'URL Vercel, développement local).
+import { redisEnv } from './kv.js'
 import express from 'express'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -73,7 +74,7 @@ routes.use('/api', rateLimit, express.json({ limit: '1mb' }))
 
 routes.get('/api/status', (req, res) => {
   const s = status(), ww = walletwalletEnabled()
-  res.json({ apple: s.apple || ww, google: s.google || ww, provider: ww && !s.apple ? 'walletwallet' : 'propre', publicUrl: config.publicBase, basePath: config.basePath })
+  res.json({ apple: s.apple || ww, google: s.google || ww, provider: ww && !s.apple ? 'walletwallet' : 'propre', publicUrl: config.publicBase, basePath: config.basePath, storage: redisEnv() ? 'redis' : 'fichiers' })
 })
 // Carte de démo avec le logo Dreamspace
 const DREAMSPACE_LOGO = (() => { try { return 'data:image/png;base64,' + readFileSync(resolve(PUBLIC_DIR, 'brand/dreamspace-logo.png')).toString('base64') } catch { return null } })()
