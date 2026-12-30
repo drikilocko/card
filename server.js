@@ -10,6 +10,7 @@ import { createSaveUrl } from './src/google/wallet.js'
 import { renderGoogleLogo } from './src/assets.js'
 import QRCode from 'qrcode'
 import { readFileSync } from 'node:fs'
+import { requireAdmin, adminEnabled } from './src/auth.js'
 import { pushRouter } from './src/routes/push.js'
 import { businessRouter } from './src/routes/business.js'
 import { sendPushToCard, countSubscribers, removeAllSubscriptions } from './src/push.js'
@@ -37,6 +38,8 @@ function rateLimit(req, res, next) {
   next()
 }
 
+// Mot de passe sur l'éditeur et l'API commerçant (avant les fichiers statiques)
+app.use(requireAdmin)
 app.use(express.static(resolve(import.meta.dirname, 'public')))
 app.use('/api', rateLimit, express.json({ limit: '1mb' }))
 
@@ -190,6 +193,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const ww = walletwalletEnabled()
     console.log(`  Apple Wallet : ${s.apple ? 'signé (certificat propre)' : ww ? 'signé par WalletWallet' : 'démo (pass non signé)'}`)
     console.log(`  Google Wallet : ${s.google ? 'actif (compte propre)' : ww ? 'actif via WalletWallet' : 'démo (aperçu sans lien)'}`)
+    console.log(`  Éditeur : ${adminEnabled() ? 'protégé par mot de passe' : 'NON protégé (ADMIN_PASSWORD absent)'}`)
     if (walletwalletEnabled()) {
       startWelcomeWatcher(getCard)
       console.log('  Bienvenue automatique : actif (vérification toutes les 20 s)')

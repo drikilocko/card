@@ -7,6 +7,7 @@ import { join } from 'node:path'
 const dir = mkdtempSync(join(tmpdir(), 'server-'))
 process.env.DATA_FILE = join(dir, 'cards.json')
 process.env.WALLETWALLET_API_KEY = ''   // jamais d'appel réel à WalletWallet pendant les tests
+process.env.ADMIN_PASSWORD = 'test-secret'
 const { app } = await import('../server.js')
 const { _resetForTests } = await import('../src/store.js')
 _resetForTests(process.env.DATA_FILE)
@@ -23,8 +24,9 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
+const AUTH = 'Basic ' + Buffer.from('admin:test-secret').toString('base64')
 const json = (method, path, body) => fetch(base + path, {
-  method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+  method, headers: { 'content-type': 'application/json', authorization: AUTH }, body: body === undefined ? undefined : JSON.stringify(body),
 })
 
 test('API : cycle complet d\'une carte', async () => {
@@ -33,7 +35,7 @@ test('API : cycle complet d\'une carte', async () => {
   const card = await r.json()
   assert.match(card.id, /^[0-9a-f-]{36}$/)
 
-  r = await fetch(`${base}/api/cards`)
+  r = await fetch(`${base}/api/cards`, { headers: { authorization: AUTH } })
   assert.ok((await r.json()).some(c => c.id === card.id))
 
   r = await fetch(`${base}/api/cards/${card.id}`)
@@ -61,7 +63,7 @@ test('API : cycle complet d\'une carte', async () => {
   assert.equal(upd.id, card.id)
   assert.equal(upd.createdAt, card.createdAt)
 
-  r = await fetch(`${base}/api/cards/${card.id}`, { method: 'DELETE' })
+  r = await fetch(`${base}/api/cards/${card.id}`, { method: 'DELETE', headers: { authorization: AUTH } })
   assert.equal(r.status, 204)
   r = await fetch(`${base}/api/cards/${card.id}`)
   assert.equal(r.status, 404)
@@ -72,24 +74,24 @@ test('API : erreurs 400 et 404', async () => {
   assert.equal(r.status, 400)
   assert.match((await r.json()).error, /entreprise/)
 
-  r = await fetch(`${base}/api/cards`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{pas du json' })
+  r = await fetch(`${base}/api/cards`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: AUTH }, body: '{pas du json' })
   assert.equal(r.status, 400)
 
   r = await fetch(`${base}/api/cards/00000000-0000-0000-0000-000000000000`)
   assert.equal(r.status, 404)
   r = await fetch(`${base}/api/cards/00000000-0000-0000-0000-000000000000/apple.pkpass`)
   assert.equal(r.status, 404)
-  r = await fetch(`${base}/api/cards/pas-un-uuid`)
+  r = await fetch(`${base}/api/cards/pas-un-uuid`, { headers: { authorization: AUTH } })
   assert.equal(r.status, 400)
-  r = await fetch(`${base}/api/inconnu`)
+  r = await fetch(`${base}/api/inconnu`, { headers: { authorization: AUTH } })
   assert.equal(r.status, 404)
 })
 
 test('API : status et demo', async () => {
-  const s = await (await fetch(`${base}/api/status`)).json()
+  const s = await (await fetch(`${base}/api/status`, { headers: { authorization: AUTH } })).json()
   assert.equal(typeof s.apple, 'boolean')
   assert.equal(typeof s.google, 'boolean')
-  const d = await (await fetch(`${base}/api/demo`)).json()
+  const d = await (await fetch(`${base}/api/demo`, { headers: { authorization: AUTH } })).json()
   assert.equal(d.organization, 'Dreamspace')
 })
 
@@ -109,4 +111,24 @@ test('API : un client ne peut pas avoir deux cartes dans la même entreprise', a
   // modifier la carte elle-même reste possible
   r = await json('PUT', `/api/cards/${first.id}`, { organization: 'Boulangerie Ama', memberId: 'BA-42', points: 10 })
   assert.equal(r.status, 200)
+})
+
+
+test('Mot de passe : éditeur et API commerçant protégés, pages clients publiques', async () => {
+  let r = await fetch(`${base}/`)
+  assert.equal(r.status, 401)
+  r = await fetch(`${base}/api/cards`)
+  assert.equal(r.status, 401)
+  r = await fetch(`${base}/api/cards`, { headers: { authorization: 'Basic ' + Buffer.from('admin:faux').toString('base64') } })
+  assert.equal(r.status, 401)
+  r = await fetch(`${base}/`, { headers: { authorization: AUTH } })
+  assert.equal(r.status, 200)
+  // carte créée par le commerçant, lue par le client sans mot de passe
+  const card = await (await json('POST', '/api/cards', { organization: 'Public', memberId: 'P-1' })).json()
+  assert.equal((await fetch(`${base}/api/cards/${card.id}`)).status, 200)
+  assert.equal((await fetch(`${base}/c/${card.id}`)).status, 200)
+  assert.equal((await fetch(`${base}/api/push/key`)).status, 200)
+  // mais pas modifiable sans mot de passe
+  r = await fetch(`${base}/api/cards/${card.id}`, { method: 'DELETE' })
+  assert.equal(r.status, 401)
 })
