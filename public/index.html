@@ -129,7 +129,7 @@
         <h2>Carte prête</h2>
         <p class="muted" id="result-name"></p>
         <div class="wallet-buttons">
-          <a class="btn wallet" id="btn-apple" href="#" download>
+          <a class="btn wallet" id="btn-apple" href="#">
             <span class="wallet-icon" aria-hidden="true"></span>
             <span id="btn-apple-label">Ajouter à Apple Wallet</span>
           </a>
@@ -137,6 +137,14 @@
             <span class="wallet-icon" aria-hidden="true"></span>
             <span>Ajouter à Google Wallet</span>
           </button>
+        </div>
+        <div class="share">
+          <img id="share-qr" alt="QR code de la carte" width="132" height="132">
+          <div>
+            <strong>Lien unique pour vos clients</strong>
+            <p class="muted">iPhone et Android sont reconnus automatiquement : le client ouvre le lien (ou scanne le QR) et appuie sur « Ajouter ».</p>
+            <div class="share-row"><input id="share-url" readonly aria-label="Lien de la carte"><button type="button" class="btn" id="share-copy">Copier</button></div>
+          </div>
         </div>
         <p id="google-msg" class="note" hidden></p>
         <details id="google-json" hidden>

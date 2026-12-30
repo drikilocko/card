@@ -275,6 +275,9 @@ function showResult(card) {
   state.googleResult = null
   $('#result-name').textContent = `${card.organization} · ${card.title}${card.holderName ? ' · ' + card.holderName : ''}`
   btnApple.href = `/api/cards/${encodeURIComponent(card.id)}/apple.pkpass`
+  const shareUrl = `${location.origin}/c/${encodeURIComponent(card.id)}`
+  $('#share-url').value = shareUrl
+  $('#share-qr').src = `/c/${encodeURIComponent(card.id)}/qr.svg`
   updateAppleLabel()
   googleMsg.hidden = true
   googleJson.hidden = true
@@ -434,3 +437,11 @@ syncFieldsUi()
 loadStatus()
 loadDemo()
 loadCards()
+
+// Copier le lien client
+$('#share-copy').addEventListener('click', async () => {
+  const input = $('#share-url')
+  try { await navigator.clipboard.writeText(input.value) } catch { input.select(); document.execCommand('copy') }
+  $('#share-copy').textContent = 'Copié ✓'
+  setTimeout(() => { $('#share-copy').textContent = 'Copier' }, 1500)
+})

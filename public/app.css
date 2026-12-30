@@ -158,3 +158,11 @@ pre { background: #18181b; color: #e4e4e7; padding: .8rem; border-radius: 8px; f
 .card-actions { display: flex; gap: .35rem; }
 
 @media (prefers-reduced-motion: no-preference) { .btn, .tabs [role="tab"] { transition: background .15s, color .15s; } }
+
+/* Lien client + QR */
+.share { display:flex; gap:16px; align-items:center; margin-top:18px; padding:14px; border:1px solid var(--line, #e5e5e5); border-radius:12px; }
+.share img { flex:none; background:#fff; border-radius:8px; }
+.share p { margin:4px 0 8px; font-size:14px; }
+.share-row { display:flex; gap:8px; }
+.share-row input { flex:1; min-width:0; }
+@media (max-width:520px) { .share { flex-direction:column; align-items:stretch; } .share img { align-self:center; } }

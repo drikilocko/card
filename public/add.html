@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajouter ma carte</title>
+<style>
+  :root { color-scheme: light; --ink:#111; --muted:#666; --line:#e5e5e5; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100dvh; display:grid; place-items:center; background:#f4f3f1; color:var(--ink);
+    font-family:-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { width:min(420px, 100% - 32px); background:#fff; border:1px solid var(--line); border-radius:20px; padding:28px 24px; text-align:center; }
+  h1 { font-size:22px; margin:0 0 6px; }
+  p { color:var(--muted); line-height:1.5; margin:8px 0; }
+  .card { margin:18px auto; border-radius:14px; padding:16px; text-align:left; color:#fff; background:#111; }
+  .card small { opacity:.7; text-transform:uppercase; font-size:11px; letter-spacing:.05em; }
+  .card b { display:block; font-size:18px; margin-top:2px; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; height:54px; margin-top:12px;
+    border-radius:12px; background:#000; color:#fff; font-size:17px; font-weight:600; text-decoration:none; border:0; cursor:pointer; }
+  .btn.alt { background:#fff; color:#000; border:1px solid #000; }
+  .spin { width:22px; height:22px; border:3px solid #ddd; border-top-color:#111; border-radius:50%; animation:s 1s linear infinite; margin:14px auto; }
+  @keyframes s { to { transform:rotate(360deg) } }
+  img.qr { width:220px; height:220px; margin:12px auto; display:block; }
+  .warn { background:#fff7e6; border:1px solid #f3d08a; color:#7a5200; border-radius:12px; padding:12px; text-align:left; font-size:14px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Votre carte</h1>
+  <div class="card" id="card" hidden><small id="org"></small><b id="ctitle"></b><span id="holder"></span></div>
+
+  <div id="loading"><div class="spin"></div><p>Ouverture de votre portefeuille…</p></div>
+
+  <!-- iPhone / iPad -->
+  <div id="ios" hidden>
+    <p>Appuyez sur <b>Ajouter</b> en haut à droite de l'écran qui s'ouvre.</p>
+    <a class="btn" id="ios-btn" href="#">Ajouter à Apple Wallet</a>
+  </div>
+  <!-- Android -->
+  <div id="android" hidden>
+    <p>Google Wallet s'ouvre : appuyez sur <b>Enregistrer</b>.</p>
+    <a class="btn" id="android-btn" href="#">Ajouter à Google Wallet</a>
+  </div>
+  <!-- Navigateur intégré (WhatsApp, Instagram, Facebook…) -->
+  <div id="inapp" hidden class="warn">
+    Ce lien est ouvert dans une application. Pour ajouter la carte, appuyez sur <b>⋯</b> puis
+    <b id="inapp-target">« Ouvrir dans le navigateur »</b>.
+  </div>
+  <!-- Ordinateur -->
+  <div id="desktop" hidden>
+    <p>Scannez ce code avec l'appareil photo de votre téléphone :</p>
+    <img class="qr" id="qr" alt="QR code pour ouvrir la carte sur le téléphone">
+    <p>iPhone et Android sont reconnus automatiquement.</p>
+  </div>
+
+  <p id="error" class="warn" hidden></p>
+</main>
+<script type="module">
+const $ = s => document.querySelector(s)
+const id = location.pathname.split('/').filter(Boolean).pop()
+const ua = navigator.userAgent
+// Détection du téléphone (l'iPad récent se présente comme un Mac : on teste l'écran tactile)
+const isIOS = /iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+const isAndroid = /Android/i.test(ua)
+const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|TikTok|Snapchat|GSA\//i.test(ua)
+const show = el => { $('#loading').hidden = true; $(el).hidden = false }
+const fail = msg => { $('#loading').hidden = true; $('#error').textContent = msg; $('#error').hidden = false }
+
+try {
+  const r = await fetch(`/api/cards/${id}`)
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Carte introuvable.')
+  const card = await r.json()
+  document.title = `${card.organization} · ${card.title}`
+  $('#title').textContent = card.organization
+  $('#org').textContent = card.organization; $('#ctitle').textContent = card.title; $('#holder').textContent = card.holderName || ''
+  $('#card').style.background = card.colors.background; $('#card').style.color = card.colors.foreground; $('#card').hidden = false
+
+  const apple = `/api/cards/${id}/apple.pkpass`
+  if (isIOS) {
+    $('#ios-btn').href = apple
+    show('#ios')
+    if (inApp) { $('#inapp-target').textContent = '« Ouvrir dans Safari »'; $('#inapp').hidden = false }
+    else location.href = apple            // Safari ouvre directement l'écran « Ajouter » de Wallet
+  } else if (isAndroid) {
+    const g = await (await fetch(`/api/cards/${id}/google`)).json()
+    if (!g.url) throw new Error("L'ajout à Google Wallet n'est pas encore activé pour cette carte.")
+    $('#android-btn').href = g.url
+    show('#android')
+    if (inApp) $('#inapp').hidden = false
+    else location.href = g.url            // ouvre Google Wallet directement
+  } else {
+    $('#qr').src = `/c/${id}/qr.svg`
+    show('#desktop')
+  }
+} catch (e) { fail(e.message) }
+</script>
+</body>
+</html>

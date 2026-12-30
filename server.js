@@ -8,6 +8,7 @@ import { listCards, getCard, saveCard, deleteCard } from './src/store.js'
 import { buildPkpass } from './src/apple/pass.js'
 import { createSaveUrl } from './src/google/wallet.js'
 import { renderGoogleLogo } from './src/assets.js'
+import QRCode from 'qrcode'
 import { walletwalletEnabled, getWalletWalletPass } from './src/walletwallet.js'
 
 export const app = express()
@@ -88,6 +89,18 @@ app.get('/api/cards/:id/apple.pkpass', async (req, res) => {
     'Cache-Control': 'no-store',
   })
   res.send(buffer)
+})
+
+// Page client « 1 lien pour tous » : détecte iPhone / Android et ouvre le bon portefeuille
+app.get('/c/:id', async (req, res) => {
+  await loadCard(req.params.id)
+  res.sendFile(resolve(import.meta.dirname, 'public', 'add.html'))
+})
+// QR code de cette page (affiché sur ordinateur, à imprimer en caisse…)
+app.get('/c/:id/qr.svg', async (req, res) => {
+  const card = await loadCard(req.params.id)
+  const svg = await QRCode.toString(`${config.publicUrl}/c/${card.id}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })
+  res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(svg)
 })
 
 // Google Wallet : lien « Ajouter à Google Wallet » (ou aperçu en mode démo)
