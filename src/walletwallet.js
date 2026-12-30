@@ -100,3 +100,47 @@ export async function notifyWalletWallet(card, message) {
   if (!res.ok) throw await wwError(res)
   return res.json()
 }
+
+// ---------------------------------------------------------------------------
+// Bienvenue automatique : on surveille WalletWallet ; dès qu'un téléphone a enregistré
+// une carte (iPhone inscrit ou Google Wallet sauvegardé), on lui envoie une notification.
+const WELCOMED = resolve(import.meta.dirname, '..', 'data', 'welcomed.json')
+const loadWelcomed = () => { try { return JSON.parse(readFileSync(WELCOMED, 'utf8')) } catch { return {} } }
+const markWelcomed = serial => { const all = loadWelcomed(); all[serial] = new Date().toISOString(); mkdirSync(dirname(WELCOMED), { recursive: true }); writeFileSync(WELCOMED, JSON.stringify(all, null, 1)) }
+
+export const welcomeMessage = card => process.env.WELCOME_MESSAGE?.replace('{org}', card.organization)
+  || `Bienvenue chez ${card.organization} ! Votre carte est activée ✅`
+
+/** Lance la surveillance. getCard(id) vient du store. Retourne une fonction d'arrêt. */
+export function startWelcomeWatcher(getCard, { intervalMs = 20_000, settleMs = 15_000, log = console.log } = {}) {
+  if (!walletwalletEnabled()) return () => {}
+  const pending = new Set()
+  const tick = async () => {
+    try {
+      const res = await fetch(`${BASE}/api/passes?limit=100`, { headers: { Authorization: `Bearer ${key()}` }, signal: AbortSignal.timeout(15000) })
+      if (!res.ok) return
+      const { passes = [] } = await res.json()
+      const welcomed = loadWelcomed()
+      const byCard = Object.entries(loadSerials())                 // [cardId, serial]
+      for (const [cardId, serial] of byCard) {
+        const p = passes.find(x => x.serialNumber === serial)
+        if (!p || welcomed[serial] || pending.has(serial)) continue
+        if (!(p.appleDevices > 0 || p.googleSaved)) continue
+        pending.add(serial)
+        // on laisse le téléphone finir son inscription avant d'envoyer
+        setTimeout(async () => {
+          try {
+            const card = await getCard(cardId)
+            if (!card) return
+            const r = await notifyWalletWallet(card, welcomeMessage(card))
+            markWelcomed(serial)
+            log(`[bienvenue] ${card.organization} / ${card.holderName || card.memberId} → appareils notifiés : ${r.notifiedDevices}`)
+          } catch (e) { log(`[bienvenue] échec : ${e.message}`) } finally { pending.delete(serial) }
+        }, settleMs)
+      }
+    } catch { /* réseau : on réessaie au prochain tour */ }
+  }
+  const timer = setInterval(tick, intervalMs)
+  tick()
+  return () => clearInterval(timer)
+}

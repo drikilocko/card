@@ -9,7 +9,7 @@ import { buildPkpass } from './src/apple/pass.js'
 import { createSaveUrl } from './src/google/wallet.js'
 import { renderGoogleLogo } from './src/assets.js'
 import QRCode from 'qrcode'
-import { walletwalletEnabled, getWalletWalletPass, notifyWalletWallet } from './src/walletwallet.js'
+import { walletwalletEnabled, getWalletWalletPass, notifyWalletWallet, startWelcomeWatcher } from './src/walletwallet.js'
 
 export const app = express()
 app.disable('x-powered-by')
@@ -144,7 +144,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   app.listen(config.port, () => {
     const s = status()
     console.log(`Wallet Cards : ${config.publicUrl} (port ${config.port})`)
-    console.log(`  Apple Wallet : ${s.apple ? 'signé' : 'démo (pass non signé)'}`)
-    console.log(`  Google Wallet : ${s.google ? 'actif' : 'démo (aperçu sans lien)'}`)
+    const ww = walletwalletEnabled()
+    console.log(`  Apple Wallet : ${s.apple ? 'signé (certificat propre)' : ww ? 'signé par WalletWallet' : 'démo (pass non signé)'}`)
+    console.log(`  Google Wallet : ${s.google ? 'actif (compte propre)' : ww ? 'actif via WalletWallet' : 'démo (aperçu sans lien)'}`)
+    if (walletwalletEnabled()) {
+      startWelcomeWatcher(getCard)
+      console.log('  Bienvenue automatique : actif (vérification toutes les 20 s)')
+    }
   })
 }
