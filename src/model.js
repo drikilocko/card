@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 
 export const CARD_TYPES = ['loyalty', 'membership', 'event', 'coupon']
+export const DEFAULT_PORTAL = 'https://www.dreamyyspace.com'
 export const BARCODE_FORMATS = ['QR', 'PDF417', 'AZTEC', 'CODE128']
 
 /**
@@ -18,6 +19,7 @@ export const BARCODE_FORMATS = ['QR', 'PDF417', 'AZTEC', 'CODE128']
  * @property {{background:string, foreground:string, label:string}} colors  hex #rrggbb
  * @property {{format:'QR'|'PDF417'|'AZTEC'|'CODE128', message:string, altText:string}} barcode
  * @property {{key:string,label:string,value:string}[]} fields  champs supplémentaires (max 4)
+ * @property {{url:string,label:string}} portal  lien du site ouvert depuis la carte
  * @property {string|null} logoPng   logo optionnel en data URL PNG (base64)
  * @property {string} createdAt
  */
@@ -51,6 +53,10 @@ export function normalizeCard(input = {}, { keepId = false } = {}) {
   const fields = (Array.isArray(input.fields) ? input.fields : []).slice(0, 4)
     .map((f, i) => ({ key: `f${i}`, label: str(f?.label, 24), value: str(f?.value, 40) }))
     .filter(f => f.label && f.value)
+  const p = input.portal || {}
+  let portalUrl = str(p.url, 300) || DEFAULT_PORTAL
+  try { const u = new URL(portalUrl); if (u.protocol !== 'https:') throw 0; portalUrl = u.href } catch { errors.push('Le lien du site doit commencer par https://.') }
+  const portal = { url: portalUrl, label: str(p.label, 30) || 'Notre site' }
   let logoPng = null
   if (typeof input.logoPng === 'string' && input.logoPng.startsWith('data:image/png;base64,')) {
     if (input.logoPng.length > 700_000) errors.push('Le logo est trop lourd (500 Ko max).')
@@ -62,7 +68,7 @@ export function normalizeCard(input = {}, { keepId = false } = {}) {
     type, organization,
     logoText: str(input.logoText, 24) || organization,
     title: str(input.title, 40) || ({ loyalty: 'Carte fidélité', membership: 'Carte membre', event: 'Billet', coupon: 'Coupon' })[type],
-    holderName, memberId, points, expires, colors, barcode, fields, logoPng,
+    holderName, memberId, points, expires, colors, barcode, fields, portal, logoPng,
     createdAt: typeof input.createdAt === 'string' ? input.createdAt : new Date().toISOString(),
   }
 }

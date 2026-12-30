@@ -52,6 +52,7 @@ export function buildGenericObject(card, googleCfg, publicUrl = '') {
   if (card.expires) modules.push({ id: 'expires', header: 'Expire le', body: card.expires.split('-').reverse().join('/') })
   ;(card.fields || []).forEach((f, i) => modules.push({ id: `field_${i}_${safeId(f.key)}`, header: f.label, body: f.value }))
   if (modules.length) obj.textModulesData = modules
+  if (card.portal?.url) obj.linksModuleData = { uris: [{ id: 'portal', uri: card.portal.url, description: card.portal.label }] }
 
   if (card.expires) obj.validTimeInterval = { end: { date: `${card.expires}T23:59:59Z` } }
   return obj

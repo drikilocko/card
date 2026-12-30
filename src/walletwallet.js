@@ -41,7 +41,10 @@ export function toWalletWallet(card) {
       { label: 'N°', value: card.memberId },
       ...card.fields.slice(0, 2).map(f => ({ label: f.label, value: f.value })),
     ].filter(Boolean),
-    backFields: card.fields.slice(2).map(f => ({ label: f.label, value: f.value })),
+    backFields: [
+      ...(card.portal?.url ? [{ label: card.portal.label, value: card.portal.url }] : []),
+      ...card.fields.slice(2).map(f => ({ label: f.label, value: f.value })),
+    ],
   }
   if (days && days >= 1 && days <= 3650) body.expirationDays = days
   if (pro()) {

@@ -29,6 +29,10 @@ export function buildPassJson(card, appleCfg) {
     key: 'about', label: 'À propos',
     value: `${card.title} — ${card.organization}. Présentez le code-barres en caisse.`,
   }]
+  if (card.portal?.url) backFields.unshift({
+    key: 'portal', label: card.portal.label, value: card.portal.url,
+    attributedValue: `<a href="${card.portal.url}">${card.portal.url.replace(/^https:\/\//, '').replace(/\/$/, '')}</a>`,
+  })
 
   const barcode = {
     format: BARCODE[card.barcode?.format] || BARCODE.QR,

@@ -132,6 +132,7 @@ function readForm() {
     colors: { background: f.bg.value, foreground: f.fg.value, label: f.lb.value },
     barcode: { format: f.barcodeFormat.value, message: v('barcodeMessage') },
     fields,
+    portal: { url: v('portalUrl') || 'https://www.dreamyyspace.com', label: v('portalLabel') || 'Notre site' },
     logoPng: state.logoPng,
   }
 }
@@ -159,6 +160,8 @@ function fillForm(card = {}) {
   f.organization.value = card.organization || ''
   f.logoText.value = card.logoText || ''
   f.title.value = card.title || ''
+  f.portalUrl.value = card.portal?.url || 'https://www.dreamyyspace.com/'
+  f.portalLabel.value = card.portal?.label || 'Notre site'
   f.holderName.value = card.holderName || ''
   f.memberId.value = card.memberId || ''
   f.points.value = card.points ?? ''
