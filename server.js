@@ -1,0 +1,129 @@
+// Serveur HTTP de l'MVP : API des cartes + génération Apple Wallet (.pkpass) et Google Wallet.
+import express from 'express'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { config, status } from './src/config.js'
+import { normalizeCard, demoCard } from './src/model.js'
+import { listCards, getCard, saveCard, deleteCard } from './src/store.js'
+import { buildPkpass } from './src/apple/pass.js'
+import { createSaveUrl } from './src/google/wallet.js'
+import { renderGoogleLogo } from './src/assets.js'
+import { walletwalletEnabled, getWalletWalletPass } from './src/walletwallet.js'
+
+export const app = express()
+app.disable('x-powered-by')
+app.set('trust proxy', 'loopback')
+
+const httpError = (status, message) => Object.assign(new Error(message), { status })
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// Limite de débit simple en mémoire : 120 requêtes / minute / IP sur /api
+const WINDOW_MS = 60_000, MAX_REQ = 120
+const hits = new Map()
+setInterval(() => { const now = Date.now(); for (const [ip, h] of hits) if (now - h.start > WINDOW_MS) hits.delete(ip) }, WINDOW_MS).unref()
+function rateLimit(req, res, next) {
+  const ip = req.ip || 'inconnu', now = Date.now()
+  let h = hits.get(ip)
+  if (!h || now - h.start > WINDOW_MS) { h = { start: now, count: 0 }; hits.set(ip, h) }
+  if (++h.count > MAX_REQ) {
+    res.set('Retry-After', String(Math.ceil((h.start + WINDOW_MS - now) / 1000)))
+    return res.status(429).json({ error: 'Trop de requêtes, réessayez dans une minute.' })
+  }
+  next()
+}
+
+app.use(express.static(resolve(import.meta.dirname, 'public')))
+app.use('/api', rateLimit, express.json({ limit: '1mb' }))
+
+// Charge la carte :id (format uuid vérifié avant d'interroger le stockage)
+async function loadCard(id) {
+  if (!UUID.test(id)) throw httpError(400, 'Identifiant de carte invalide.')
+  const card = await getCard(id)
+  if (!card) throw httpError(404, 'Carte introuvable.')
+  return card
+}
+
+app.get('/api/status', (req, res) => {
+  const s = status(), ww = walletwalletEnabled()
+  res.json({ apple: s.apple || ww, google: s.google || ww, provider: ww && !s.apple ? 'walletwallet' : 'propre', publicUrl: config.publicUrl })
+})
+app.get('/api/demo', (req, res) => res.json(demoCard()))
+
+app.get('/api/cards', async (req, res) => res.json(await listCards()))
+
+app.post('/api/cards', async (req, res) => {
+  const card = normalizeCard(req.body || {})
+  await saveCard(card)
+  res.status(201).json(card)
+})
+
+app.get('/api/cards/:id', async (req, res) => res.json(await loadCard(req.params.id)))
+
+app.put('/api/cards/:id', async (req, res) => {
+  const old = await loadCard(req.params.id)
+  const card = normalizeCard({ ...(req.body || {}), id: old.id, createdAt: old.createdAt }, { keepId: true })
+  await saveCard(card)
+  res.json(card)
+})
+
+app.delete('/api/cards/:id', async (req, res) => {
+  const card = await loadCard(req.params.id)
+  await deleteCard(card.id)
+  res.status(204).end()
+})
+
+// Apple Wallet : .pkpass (non signé en mode démo, envoyé quand même)
+app.get('/api/cards/:id/apple.pkpass', async (req, res) => {
+  const card = await loadCard(req.params.id)
+  // Sans certificat Apple à nous mais avec WalletWallet : carte signée par WalletWallet (vraie carte)
+  const viaWW = !status().apple && walletwalletEnabled()
+  const { buffer, signed } = viaWW
+    ? { buffer: (await getWalletWalletPass(card)).pkpass, signed: true }
+    : await buildPkpass(card, config.apple)
+  const name = (card.organization || 'carte').normalize('NFD').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'carte'
+  res.set({
+    'Content-Type': 'application/vnd.apple.pkpass',
+    'Content-Disposition': `attachment; filename="${name}-carte.pkpass"`,
+    'X-Pass-Signed': String(Boolean(signed)),
+    'Cache-Control': 'no-store',
+  })
+  res.send(buffer)
+})
+
+// Google Wallet : lien « Ajouter à Google Wallet » (ou aperçu en mode démo)
+app.get('/api/cards/:id/google', async (req, res) => {
+  const card = await loadCard(req.params.id)
+  if (!status().google && walletwalletEnabled()) {
+    const ww = await getWalletWalletPass(card)
+    return res.json({ url: ww.googleSaveUrl, demo: !ww.googleSaveUrl, via: 'walletwallet', shareUrl: ww.shareUrl })
+  }
+  res.json(await createSaveUrl(card, config.google, config.publicUrl))
+})
+
+app.get('/api/cards/:id/google-logo.png', async (req, res) => {
+  const card = await loadCard(req.params.id)
+  res.type('png').set('Cache-Control', 'public, max-age=300').send(await renderGoogleLogo(card))
+})
+
+app.use('/api', (req, res) => res.status(404).json({ error: 'Route introuvable.' }))
+
+// Gestion des erreurs : jamais de pile renvoyée au client
+app.use((err, req, res, next) => {
+  let code = Number(err.status || err.statusCode) || 500
+  let message = err.message
+  if (err.type === 'entity.too.large') message = 'Requête trop volumineuse (1 Mo max).'
+  else if (err.type === 'entity.parse.failed') message = 'JSON invalide.'
+  else if (code >= 500) { console.error(err); message = 'Erreur interne du serveur.' }
+  if (res.headersSent) return next(err)
+  res.status(code).json({ error: message })
+})
+
+// Démarrage uniquement si lancé directement (pas lors d'un import par les tests)
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  app.listen(config.port, () => {
+    const s = status()
+    console.log(`Wallet Cards : ${config.publicUrl} (port ${config.port})`)
+    console.log(`  Apple Wallet : ${s.apple ? 'signé' : 'démo (pass non signé)'}`)
+    console.log(`  Google Wallet : ${s.google ? 'actif' : 'démo (aperçu sans lien)'}`)
+  })
+}

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wallet Cards : créez votre carte Apple et Google Wallet</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="wallet-icon" aria-hidden="true"></span>
+      <span>Wallet Cards</span>
+      <span class="tag">MVP</span>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite">Vérification de la configuration…</div>
+  </header>
+
+  <div id="alert" class="alert" role="alert" hidden></div>
+
+  <main class="layout">
+    <section class="panel form-panel" aria-labelledby="form-title">
+      <h1 id="form-title">Créer une carte</h1>
+      <p class="muted" id="edit-banner" hidden>Modification de la carte <strong id="edit-name"></strong>. <button type="button" class="link" id="cancel-edit">Annuler</button></p>
+
+      <form id="card-form" novalidate>
+        <fieldset>
+          <legend>Carte</legend>
+          <div class="grid">
+            <label>Type
+              <select name="type">
+                <option value="loyalty">Fidélité</option>
+                <option value="membership">Membre</option>
+                <option value="event">Billet / événement</option>
+                <option value="coupon">Coupon</option>
+              </select>
+            </label>
+            <label><span>Entreprise <span class="req" aria-hidden="true">*</span></span>
+              <input name="organization" required maxlength="40" autocomplete="organization">
+            </label>
+            <label>Texte du logo
+              <input name="logoText" maxlength="24">
+            </label>
+            <label>Intitulé
+              <input name="title" maxlength="40" placeholder="Carte fidélité">
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Porteur</legend>
+          <div class="grid">
+            <label>Nom du porteur
+              <input name="holderName" maxlength="40" autocomplete="name">
+            </label>
+            <label>Numéro de membre
+              <input name="memberId" maxlength="32">
+            </label>
+            <label>Points
+              <input name="points" type="number" min="0" step="1" inputmode="numeric">
+            </label>
+            <label>Expiration
+              <input name="expires" type="date">
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Couleurs</legend>
+          <div class="grid grid-3">
+            <label class="color">Fond <input name="bg" type="color" value="#111111"></label>
+            <label class="color">Texte <input name="fg" type="color" value="#ffffff"></label>
+            <label class="color">Libellés <input name="lb" type="color" value="#9fc7b6"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Code-barres</legend>
+          <div class="grid">
+            <label>Format
+              <select name="barcodeFormat">
+                <option value="QR">QR code</option>
+                <option value="PDF417">PDF417</option>
+                <option value="AZTEC">Aztec</option>
+                <option value="CODE128">Code 128</option>
+              </select>
+            </label>
+            <label>Contenu
+              <input name="barcodeMessage" maxlength="200" placeholder="Par défaut : numéro de membre">
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Champs supplémentaires <span class="muted">(4 max)</span></legend>
+          <div id="fields"></div>
+          <button type="button" class="btn ghost small" id="add-field">+ Ajouter un champ</button>
+        </fieldset>
+
+        <fieldset>
+          <legend>Logo <span class="muted">(PNG, 500 Ko max)</span></legend>
+          <div class="logo-row">
+            <img id="logo-thumb" alt="Aperçu du logo" hidden>
+            <input type="file" id="logo" accept="image/png" aria-describedby="logo-error">
+            <button type="button" class="btn ghost small" id="logo-clear" hidden>Retirer</button>
+          </div>
+          <p id="logo-error" class="error-text" hidden></p>
+        </fieldset>
+
+        <div class="actions">
+          <button type="submit" class="btn primary" id="submit">Créer la carte</button>
+          <button type="button" class="btn ghost" id="reset-demo">Recharger la démo</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel preview-panel" aria-labelledby="preview-title">
+      <h2 id="preview-title">Aperçu</h2>
+      <div class="tabs" role="tablist" aria-label="Plateforme">
+        <button type="button" role="tab" id="tab-apple" aria-controls="pv-apple" aria-selected="true">iPhone (Apple Wallet)</button>
+        <button type="button" role="tab" id="tab-google" aria-controls="pv-google" aria-selected="false" tabindex="-1">Android (Google Wallet)</button>
+      </div>
+      <div class="phone">
+        <div id="pv-apple" role="tabpanel" aria-labelledby="tab-apple" class="pv"></div>
+        <div id="pv-google" role="tabpanel" aria-labelledby="tab-google" class="pv" hidden></div>
+      </div>
+
+      <div id="result" class="result" hidden tabindex="-1">
+        <h2>Carte prête</h2>
+        <p class="muted" id="result-name"></p>
+        <div class="wallet-buttons">
+          <a class="btn wallet" id="btn-apple" href="#" download>
+            <span class="wallet-icon" aria-hidden="true"></span>
+            <span id="btn-apple-label">Ajouter à Apple Wallet</span>
+          </a>
+          <button type="button" class="btn wallet" id="btn-google">
+            <span class="wallet-icon" aria-hidden="true"></span>
+            <span>Ajouter à Google Wallet</span>
+          </button>
+        </div>
+        <p id="google-msg" class="note" hidden></p>
+        <details id="google-json" hidden>
+          <summary>Voir le JSON Google Wallet</summary>
+          <pre></pre>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <section class="panel list-panel" aria-labelledby="list-title">
+    <div class="list-head">
+      <h2 id="list-title">Mes cartes</h2>
+      <button type="button" class="btn ghost small" id="refresh">Actualiser</button>
+    </div>
+    <ul id="cards" class="cards"></ul>
+    <p id="cards-empty" class="muted" hidden>Aucune carte pour l'instant.</p>
+  </section>
+
+  <noscript><p class="alert">JavaScript est nécessaire pour utiliser cette page.</p></noscript>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

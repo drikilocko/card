@@ -1,0 +1,23 @@
+{
+  "name": "wallet-cards",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MVP : créer une carte (fidélité, membre) et l'ajouter à Apple Wallet et Google Wallet.",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test tests/",
+    "certs:test": "node scripts/make-test-certs.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "jszip": "^3.10.2",
+    "node-forge": "^1.6.0",
+    "sharp": "^0.35.6"
+  }
+}
