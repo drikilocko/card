@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
+import sharp from 'sharp'
 
 const BASE = process.env.WALLETWALLET_BASE_URL || 'https://api.walletwallet.dev'
 const key = () => process.env.WALLETWALLET_API_KEY || ''
@@ -83,15 +84,31 @@ const wwError = async res => {
 const hashOf = body => createHash('sha256').update(JSON.stringify(body)).digest('hex')
 const ensureOn = () => { if (!walletwalletEnabled()) throw Object.assign(new Error('WalletWallet non configuré (WALLETWALLET_API_KEY).'), { status: 503 }) }
 
+// Icône des notifications (écran verrouillé) : le logo centré sur la couleur de la carte, carré opaque.
+const iconCache = new Map()
+async function iconFor(card) {
+  if (!card.logoPng) return null
+  const k = card.colors.background + card.logoPng.length + card.logoPng.slice(-40)
+  if (iconCache.has(k)) return iconCache.get(k)
+  const logo = await sharp(Buffer.from(card.logoPng.split(',')[1], 'base64')).resize(84, 84, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer()
+  const png = await sharp({ create: { width: 120, height: 120, channels: 4, background: card.colors.background } })
+    .composite([{ input: logo, gravity: 'center' }]).flatten({ background: card.colors.background }).png().toBuffer()
+  const uri = 'data:image/png;base64,' + png.toString('base64')
+  iconCache.set(k, uri)
+  return uri
+}
+
 // Envoi avec repli : si la couleur/le logo sont refusés (fin de l'essai Pro), on renvoie sans.
 async function send(path, method, card, message) {
-  let body = toWalletWallet(card, message)
+  const icon = proRefused ? null : await iconFor(card)
+  const build = () => { const b = toWalletWallet(card, message); if (icon && !proRefused) b.iconURL = icon; return b }
+  let body = build()
   let res = await api(path, method, body)
   if (res.status === 400 && !proRefused) {
     const err = await res.clone().json().catch(() => ({}))
     if (/pro plan|only available/i.test(err.error || '')) {
       proRefused = true
-      body = toWalletWallet(card, message)
+      body = build()
       res = await api(path, method, body)
     }
   }
@@ -136,7 +153,9 @@ export async function syncWalletWallet(card, message) {
   const entry = getEntry(card.id)
   if (!entry) return null
   const msg = message ?? entry.message ?? `Bienvenue chez ${card.organization} !`
-  if (!message && entry.hash && entry.hash === hashOf(toWalletWallet(card, msg))) return { serialNumber: entry.serial, notifiedDevices: 0, unchanged: true }
+  const icon = proRefused ? null : await iconFor(card)
+  const probe = toWalletWallet(card, msg); if (icon) probe.iconURL = icon
+  if (!message && entry.hash && entry.hash === hashOf(probe)) return { serialNumber: entry.serial, notifiedDevices: 0, unchanged: true }
   const { data, hash } = await send(`/api/passes/${encodeURIComponent(entry.serial)}`, 'PUT', card, msg)
   setEntry(card.id, { serial: entry.serial, hash, message: msg })
   return data
