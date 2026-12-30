@@ -2,98 +2,488 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f4f3f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
 <title>Ajouter ma carte</title>
 <style>
-  :root { color-scheme: light; --ink:#111; --muted:#666; --line:#e5e5e5; }
-  * { box-sizing: border-box; }
-  body { margin:0; min-height:100dvh; display:grid; place-items:center; background:#f4f3f1; color:var(--ink);
-    font-family:-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-  main { width:min(420px, 100% - 32px); background:#fff; border:1px solid var(--line); border-radius:20px; padding:28px 24px; text-align:center; }
-  h1 { font-size:22px; margin:0 0 6px; }
-  p { color:var(--muted); line-height:1.5; margin:8px 0; }
-  .card { margin:18px auto; border-radius:14px; padding:16px; text-align:left; color:#fff; background:#111; }
-  .card small { opacity:.7; text-transform:uppercase; font-size:11px; letter-spacing:.05em; }
-  .card b { display:block; font-size:18px; margin-top:2px; }
-  .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; height:54px; margin-top:12px;
-    border-radius:12px; background:#000; color:#fff; font-size:17px; font-weight:600; text-decoration:none; border:0; cursor:pointer; }
-  .btn.alt { background:#fff; color:#000; border:1px solid #000; }
-  .spin { width:22px; height:22px; border:3px solid #ddd; border-top-color:#111; border-radius:50%; animation:s 1s linear infinite; margin:14px auto; }
-  @keyframes s { to { transform:rotate(360deg) } }
-  img.qr { width:220px; height:220px; margin:12px auto; display:block; }
-  .warn { background:#fff7e6; border:1px solid #f3d08a; color:#7a5200; border-radius:12px; padding:12px; text-align:left; font-size:14px; }
+  :root { color-scheme: light dark; --bg:#f4f3f1; --panel:#fff; --ink:#141414; --muted:#5d5d5d; --line:#e4e2de;
+    --accent:#0a66d8; --ok:#137a3f; --okbg:#e9f7ef; --warnbg:#fff6e0; --warnline:#efcf86; --warnink:#6b4a00; --shadow:0 18px 40px -18px rgba(0,0,0,.45); }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#121212; --panel:#1c1c1e; --ink:#f2f2f2; --muted:#b4b4b4; --line:#333; --accent:#5aa2ff;
+      --ok:#6fdc9c; --okbg:#14301f; --warnbg:#2e2510; --warnline:#6b5420; --warnink:#f3d690; --shadow:0 18px 40px -18px rgba(0,0,0,.9); }
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; min-height:100dvh; background:var(--bg); color:var(--ink);
+    font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    padding:max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  main { width:min(440px, 100%); margin:0 auto; }
+  h1 { font-size:23px; line-height:1.2; margin:18px 0 6px; text-align:center; letter-spacing:-.01em; }
+  h2 { font-size:17px; margin:0 0 6px; }
+  p { margin:6px 0; color:var(--muted); }
+  .lead { text-align:center; font-size:16px; }
+  b, strong { color:var(--ink); }
   [hidden] { display:none !important; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+  /* ---------- Aperçu de la carte ---------- */
+  .pass { position:relative; margin:4px auto 0; width:100%; max-width:340px; aspect-ratio:1.586; border-radius:18px; padding:16px 18px;
+    background:#111; color:#fff; box-shadow:var(--shadow); overflow:hidden; display:grid; grid-template-rows:auto 1fr auto; isolation:isolate; }
+  .pass::after { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+    background:linear-gradient(135deg, rgba(255,255,255,.16), rgba(255,255,255,0) 45%, rgba(0,0,0,.18)); }
+  .pass .top { display:flex; align-items:center; gap:10px; min-width:0; }
+  .pass .logo { width:38px; height:38px; border-radius:9px; object-fit:contain; flex:none; }
+  .pass .mono { width:38px; height:38px; border-radius:50%; flex:none; display:grid; place-items:center; font-weight:700; font-size:18px;
+    background:rgba(255,255,255,.18); }
+  .pass .org { font-weight:700; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; flex:1; }
+  .pass .pts { text-align:right; flex:none; }
+  .pass .lbl { display:block; font-size:10px; letter-spacing:.08em; text-transform:uppercase; font-weight:600; opacity:.95; }
+  .pass .val { display:block; font-size:17px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pass .mid { align-self:center; min-width:0; }
+  .pass .ctitle { font-size:19px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pass .bottom { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; min-width:0; }
+  .pass .holder { min-width:0; }
+  .pass .code { background:#fff; border-radius:8px; padding:5px; flex:none; text-align:center; }
+  .pass .code svg { display:block; width:58px; height:58px; }
+  .pass .code small { display:block; color:#111; font-size:8px; margin-top:2px; max-width:58px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pass.skeleton { background:linear-gradient(100deg, var(--line) 30%, var(--panel) 50%, var(--line) 70%); background-size:300% 100%;
+    animation:shimmer 1.4s linear infinite; box-shadow:none; }
+  .pass.skeleton > * { visibility:hidden; }
+  @keyframes shimmer { to { background-position:-150% 0 } }
+  .pass.enter { animation:rise .55s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes rise { from { transform:translateY(14px) scale(.97); opacity:0 } }
+
+  /* ---------- Panneaux ---------- */
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:18px; margin-top:16px; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:56px; margin-top:12px; padding:0 18px;
+    border-radius:14px; background:#000; color:#fff; font-family:inherit; font-size:17px; font-weight:600; line-height:1.2; text-decoration:none; border:0; cursor:pointer;
+    -webkit-tap-highlight-color:transparent; transition:transform .12s; }
+  .btn:active { transform:scale(.98); }
+  .btn svg { flex:none; }
+  @media (prefers-color-scheme: dark) { .btn { background:#fff; color:#000; } }
+  .btn.ghost { background:transparent; color:var(--ink); border:1.5px solid var(--line); min-height:50px; font-size:16px; }
+  .btn.blue { background:#0a5bc4; color:#fff; }
+  .btn[aria-disabled="true"] { opacity:.6; pointer-events:none; }
+  a:focus-visible, button:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+  .status { text-align:center; font-size:15px; margin-top:12px; min-height:1.4em; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .spin { width:16px; height:16px; border:2.5px solid var(--line); border-top-color:var(--ink); border-radius:50%; animation:s 1s linear infinite; flex:none; }
+  @keyframes s { to { transform:rotate(360deg) } }
+  .ok { background:var(--okbg); border-radius:14px; padding:14px 16px; display:flex; gap:12px; align-items:flex-start; margin-top:4px; }
+  .ok svg { flex:none; color:var(--ok); margin-top:2px; }
+  .ok p { margin:2px 0 0; }
+  .warn { background:var(--warnbg); border:1px solid var(--warnline); color:var(--warnink); border-radius:14px; padding:14px 16px; }
+  .warn b, .warn p { color:inherit; }
+
+  /* ---------- Illustration : où appuyer ---------- */
+  .demo { position:relative; margin:4px auto 6px; width:230px; height:132px; border-radius:18px; background:var(--bg); border:1px solid var(--line); overflow:hidden; }
+  .demo .bar { position:absolute; left:0; right:0; top:0; height:38px; display:flex; align-items:center; justify-content:space-between; padding:0 12px;
+    font-size:13px; border-bottom:1px solid var(--line); background:var(--panel); }
+  .demo .bar span:first-child { color:var(--accent); }
+  .demo .bar .tap { color:var(--accent); font-weight:700; }
+  .demo .mini { position:absolute; left:50%; top:50px; width:118px; height:72px; margin-left:-59px; border-radius:9px; }
+  .demo .sheet { position:absolute; left:0; right:0; bottom:0; height:62px; background:var(--panel); border-top:1px solid var(--line);
+    border-radius:14px 14px 0 0; display:flex; align-items:center; justify-content:flex-end; padding:0 12px; }
+  .demo .sheet .tap { background:#0b57d0; color:#fff; font-size:13px; font-weight:600; border-radius:999px; padding:7px 14px; }
+  .demo.android .mini { top:10px; }
+  .tap { position:relative; }
+  .tap::after { content:""; position:absolute; inset:-7px -9px; border-radius:999px; border:2.5px solid var(--accent); animation:pulse 1.6s ease-out infinite; }
+  .demo .finger { position:absolute; width:26px; height:26px; animation:poke 1.6s ease-in-out infinite; }
+  .demo.ios .finger { right:14px; top:30px; }
+  .demo.android .finger { right:34px; bottom:-2px; }
+  .demo.inapp .finger { right:4px; top:26px; }
+  .demo.inapp .bar span:last-child { font-size:18px; letter-spacing:1px; padding:0 4px; }
+  .demo.inapp .menu { position:absolute; right:8px; top:44px; background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    font-size:12px; padding:8px 10px; box-shadow:0 6px 16px -8px rgba(0,0,0,.4); animation:menu 3.2s ease-in-out infinite; }
+  @keyframes pulse { 0% { transform:scale(.85); opacity:1 } 100% { transform:scale(1.35); opacity:0 } }
+  @keyframes poke { 0%,100% { transform:translate(4px, 8px) } 50% { transform:translate(0, 0) } }
+  @keyframes menu { 0%,30% { opacity:0; transform:translateY(-4px) } 40%,90% { opacity:1; transform:none } 100% { opacity:0 } }
+
+  ol.steps { margin:10px 0 0; padding:0; list-style:none; counter-reset:n; }
+  ol.steps li { counter-increment:n; display:flex; gap:12px; align-items:flex-start; margin:10px 0; color:var(--ink); }
+  ol.steps li::before { content:counter(n); flex:none; width:26px; height:26px; border-radius:50%; background:var(--ink); color:var(--panel);
+    display:grid; place-items:center; font-size:14px; font-weight:700; }
+
+  img.qr { width:200px; height:200px; margin:6px auto 4px; display:block; background:#fff; border-radius:12px; padding:8px; }
+  .linkbox { display:flex; gap:8px; margin-top:12px; }
+  .linkbox input { flex:1; min-width:0; height:48px; border-radius:12px; border:1.5px solid var(--line); background:var(--bg); color:var(--ink);
+    padding:0 12px; font-family:inherit; font-size:14px; }
+  .next { display:grid; gap:10px; margin-top:16px; }
+  .next a { display:flex; align-items:center; gap:12px; padding:14px 16px; border-radius:14px; background:var(--panel); border:1px solid var(--line);
+    color:var(--ink); text-decoration:none; font-weight:600; }
+  .next a small { display:block; font-weight:400; color:var(--muted); font-size:13px; }
+  .next a .ic { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; flex:none; background:var(--bg); }
+  .next a .go { margin-left:auto; color:var(--muted); flex:none; }
+  footer { text-align:center; font-size:12px; color:var(--muted); margin-top:22px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation:none !important; transition:none !important; }
+    .tap::after { opacity:1; transform:none; }
+    .demo.inapp .menu { opacity:1; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <h1 id="title">Votre carte</h1>
-  <div class="card" id="card" hidden><small id="org"></small><b id="ctitle"></b><span id="holder"></span></div>
+  <!-- Aperçu de la carte (rempli par le script, jamais via innerHTML) -->
+  <div class="pass skeleton" id="pass" role="img" aria-label="Aperçu de votre carte">
+    <div class="top">
+      <img class="logo" id="p-logo" alt="" hidden>
+      <span class="mono" id="p-mono" aria-hidden="true"></span>
+      <span class="org" id="p-org"></span>
+      <span class="pts" id="p-pts-wrap" hidden><span class="lbl">Points</span><span class="val" id="p-pts"></span></span>
+    </div>
+    <div class="mid"><span class="lbl" id="p-type">Carte</span><div class="ctitle" id="p-title"></div></div>
+    <div class="bottom">
+      <div class="holder"><span class="lbl">Membre</span><span class="val" id="p-holder"></span></div>
+      <div class="code" aria-hidden="true"><svg id="p-qr" viewBox="0 0 21 21" shape-rendering="crispEdges"><path id="p-qr-path" fill="#111"/></svg><small id="p-id"></small></div>
+    </div>
+  </div>
 
-  <div id="loading"><div class="spin"></div><p>Ouverture de votre portefeuille…</p></div>
+  <h1 id="title">Votre carte</h1>
+  <p class="lead" id="lead">Préparation de votre carte…</p>
 
   <!-- iPhone / iPad -->
-  <div id="ios" hidden>
-    <p>Appuyez sur <b>Ajouter</b> en haut à droite de l'écran qui s'ouvre.</p>
-    <a class="btn" id="ios-btn" href="#">Ajouter à Apple Wallet</a>
-  </div>
-  <!-- Android -->
-  <div id="android" hidden>
-    <p>Google Wallet s'ouvre : appuyez sur <b>Enregistrer</b>.</p>
-    <a class="btn" id="android-btn" href="#">Ajouter à Google Wallet</a>
-  </div>
-  <!-- Navigateur intégré (WhatsApp, Instagram, Facebook…) -->
-  <div id="inapp" hidden class="warn">
-    Ce lien est ouvert dans une application. Pour ajouter la carte, appuyez sur <b>⋯</b> puis
-    <b id="inapp-target">« Ouvrir dans le navigateur »</b>.
-  </div>
-  <!-- Ordinateur -->
-  <div id="desktop" hidden>
-    <p>Scannez ce code avec l'appareil photo de votre téléphone :</p>
-    <img class="qr" id="qr" alt="QR code pour ouvrir la carte sur le téléphone">
-    <p>iPhone et Android sont reconnus automatiquement.</p>
-  </div>
+  <section class="panel" id="ios" hidden aria-labelledby="ios-h">
+    <h2 id="ios-h" class="sr">Ajouter à Apple Wallet</h2>
+    <div id="ios-done" class="ok" hidden role="status">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div><b>Votre carte est dans votre Wallet&nbsp;? Parfait&nbsp;!</b><p>Sinon, appuyez sur le bouton ci-dessous pour l'ajouter.</p></div>
+    </div>
+    <div class="demo ios" aria-hidden="true">
+      <div class="bar"><span>Annuler</span><span class="tap">Ajouter</span></div>
+      <div class="mini" data-mini></div>
+      <svg class="finger" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 013 0V10l5.1 1a2 2 0 011.6 2.3l-.9 5.2A3 3 0 0114.9 21H11a3 3 0 01-2.4-1.2L5 15a1.5 1.5 0 012.3-1.9L9 14.6z" fill="#ffd9b8" stroke="#6b4a2b" stroke-width="1.2"/></svg>
+    </div>
+    <p style="text-align:center">Dans l'écran qui s'ouvre, appuyez sur <b>Ajouter</b> en haut à droite.</p>
+    <a class="btn" id="ios-btn" href="#">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3.5" fill="currentColor" opacity=".25"/><rect x="2" y="7" width="20" height="13" rx="3.5" fill="currentColor"/></svg>
+      Ajouter à Apple Wallet</a>
+    <div class="status" id="ios-status" role="status" aria-live="polite"></div>
+  </section>
 
-  <p id="error" class="warn" hidden></p>
+  <!-- Android -->
+  <section class="panel" id="android" hidden aria-labelledby="android-h">
+    <h2 id="android-h" class="sr">Ajouter à Google Wallet</h2>
+    <div id="android-done" class="ok" hidden role="status">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div><b>Votre carte est dans votre Wallet&nbsp;? Parfait&nbsp;!</b><p>Sinon, appuyez sur le bouton ci-dessous pour l'ajouter.</p></div>
+    </div>
+    <div class="demo android" aria-hidden="true">
+      <div class="mini" data-mini></div>
+      <div class="sheet"><span class="tap">Enregistrer</span></div>
+      <svg class="finger" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 013 0V10l5.1 1a2 2 0 011.6 2.3l-.9 5.2A3 3 0 0114.9 21H11a3 3 0 01-2.4-1.2L5 15a1.5 1.5 0 012.3-1.9L9 14.6z" fill="#ffd9b8" stroke="#6b4a2b" stroke-width="1.2"/></svg>
+    </div>
+    <p style="text-align:center">Google Wallet s'ouvre : appuyez sur <b>Enregistrer</b> en bas de l'écran.</p>
+    <a class="btn" id="android-btn" href="#" aria-disabled="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3.5" fill="currentColor" opacity=".25"/><rect x="2" y="7" width="20" height="13" rx="3.5" fill="currentColor"/></svg>
+      Ajouter à Google Wallet</a>
+    <div class="status" id="android-status" role="status" aria-live="polite"></div>
+  </section>
+
+  <!-- Navigateur intégré (WhatsApp, Instagram, Facebook, TikTok…) -->
+  <section class="panel" id="inapp" hidden aria-labelledby="inapp-h">
+    <h2 id="inapp-h">Ouvrez ce lien dans <span id="inapp-browser">votre navigateur</span></h2>
+    <p>Vous êtes dans <b id="inapp-app">une application</b>, qui ne peut pas ajouter de carte au Wallet.</p>
+    <div class="demo inapp" aria-hidden="true">
+      <div class="bar"><span>✕</span><span class="tap" id="inapp-dots">⋯</span></div>
+      <div class="menu" id="inapp-menu">Ouvrir dans le navigateur</div>
+      <svg class="finger" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 013 0V10l5.1 1a2 2 0 011.6 2.3l-.9 5.2A3 3 0 0114.9 21H11a3 3 0 01-2.4-1.2L5 15a1.5 1.5 0 012.3-1.9L9 14.6z" fill="#ffd9b8" stroke="#6b4a2b" stroke-width="1.2"/></svg>
+    </div>
+    <ol class="steps">
+      <li><span>Appuyez sur <b id="inapp-step1">⋯</b> <span id="inapp-where">en haut à droite</span>.</span></li>
+      <li><span>Choisissez <b id="inapp-step2">« Ouvrir dans le navigateur »</b>.</span></li>
+    </ol>
+    <a class="btn blue" id="inapp-open" href="#" hidden>Ouvrir dans Chrome</a>
+    <p style="margin-top:14px">Ou copiez le lien et collez-le dans <span id="inapp-paste">votre navigateur</span> :</p>
+    <div class="linkbox">
+      <label class="sr" for="inapp-url">Lien de votre carte</label>
+      <input id="inapp-url" readonly>
+    </div>
+    <button class="btn ghost" id="inapp-copy" type="button">Copier le lien</button>
+    <div class="status" id="inapp-status" role="status" aria-live="polite"></div>
+  </section>
+
+  <!-- Ordinateur -->
+  <section class="panel" id="desktop" hidden aria-labelledby="desktop-h">
+    <h2 id="desktop-h" style="text-align:center">Scannez avec votre téléphone</h2>
+    <img class="qr" id="qr" alt="QR code qui ouvre cette carte sur votre téléphone" width="200" height="200">
+    <ol class="steps">
+      <li><span>Ouvrez l'<b>appareil photo</b> de votre téléphone.</span></li>
+      <li><span>Visez le code, puis touchez le lien qui apparaît.</span></li>
+      <li><span>La carte s'ajoute à <b>Apple Wallet</b> ou <b>Google Wallet</b>.</span></li>
+    </ol>
+    <div class="linkbox">
+      <label class="sr" for="desk-url">Lien de votre carte</label>
+      <input id="desk-url" readonly>
+    </div>
+    <button class="btn ghost" id="desk-copy" type="button">Copier le lien</button>
+    <div class="status" id="desk-status" role="status" aria-live="polite"></div>
+  </section>
+
+  <!-- Erreur -->
+  <section class="panel" id="error" hidden role="alert">
+    <div class="warn"><b id="error-title">Oups</b><p id="error-msg"></p></div>
+    <button class="btn ghost" id="error-retry" type="button" hidden>Réessayer</button>
+  </section>
+
+  <!-- Ensuite -->
+  <nav class="next" id="next" hidden aria-label="Et ensuite">
+    <a id="alerts" href="#">
+      <span class="ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg></span>
+      <span>Activer les alertes<small>Des notifications qui sonnent</small></span>
+      <span class="go" aria-hidden="true">›</span></a>
+    <a id="portal" href="#" target="_blank" rel="noopener" hidden>
+      <span class="ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span>
+      <span><span id="portal-label">Notre site</span><small id="portal-host"></small></span>
+      <span class="go" aria-hidden="true">›</span></a>
+  </nav>
+
+  <footer>Gratuit · aucune application à installer</footer>
 </main>
 <script type="module">
 const $ = s => document.querySelector(s)
 const id = location.pathname.split('/').filter(Boolean).pop()
 const ua = navigator.userAgent
-// Détection du téléphone (l'iPad récent se présente comme un Mac : on teste l'écran tactile)
+const shareUrl = `${location.origin}/c/${id}`
+
+// ---------- Détection de l'appareil ----------
+// L'iPad récent se présente comme un Mac : on teste l'écran tactile
 const isIOS = /iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
 const isAndroid = /Android/i.test(ua)
-const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|TikTok|Snapchat|GSA\//i.test(ua)
-const show = el => { $('#loading').hidden = true; $(el).hidden = false }
-const fail = msg => { $('#loading').hidden = true; $('#error').textContent = msg; $('#error').hidden = false }
+function detectInApp() {
+  const apps = [
+    [/FBAN\/Messenger|FB_IAB\/MESSENGER|MessengerForiOS/i, 'Messenger'],
+    [/FBAN|FBAV|FB_IAB|FBIOS|FB4A/i, 'Facebook'],
+    [/Instagram/i, 'Instagram'],
+    [/WhatsApp/i, 'WhatsApp'],
+    [/musical_ly|TikTok|Bytedance|BytedanceWebview|trill/i, 'TikTok'],
+    [/Snapchat/i, 'Snapchat'],
+    [/\bLine\//i, 'LINE'],
+    [/Telegram/i, 'Telegram'],
+    [/LinkedInApp/i, 'LinkedIn'],
+    [/Twitter|TwitterAndroid/i, 'X (Twitter)'],
+    [/Pinterest/i, 'Pinterest'],
+    [/GSA\//, "l'application Google"],
+  ]
+  for (const [re, name] of apps) if (re.test(ua)) return name
+  if (window.TelegramWebviewProxy || window.TelegramWebview) return 'Telegram'
+  if (isAndroid && /; wv\)/.test(ua)) return 'une application'   // WebView Android générique
+  return null
+}
+const inApp = (isIOS || isAndroid) ? detectInApp() : null
 
+// ---------- Utilitaires ----------
+const show = sel => { $(sel).hidden = false }
+const setStatus = (sel, text, spinning = false) => {
+  const el = $(sel); el.replaceChildren()
+  if (spinning) { const s = document.createElement('span'); s.className = 'spin'; s.setAttribute('aria-hidden', 'true'); el.append(s) }
+  if (text) el.append(document.createTextNode(text))
+}
+function fail(title, msg, retry = false) {
+  $('#pass').hidden = $('#pass').classList.contains('skeleton')
+  $('#lead').hidden = true
+  for (const s of ['#ios', '#android', '#inapp', '#desktop']) $(s).hidden = true
+  $('#error-title').textContent = title
+  $('#error-msg').textContent = msg
+  $('#error-retry').hidden = !retry
+  show('#error')
+}
+$('#error-retry').addEventListener('click', () => location.reload())
+
+async function copyLink(statusSel, inputSel) {
+  let ok = false
+  try { await navigator.clipboard.writeText(shareUrl); ok = true } catch {}
+  if (!ok) {
+    const input = $(inputSel)
+    input.focus(); input.select(); input.setSelectionRange(0, shareUrl.length)
+    try { ok = document.execCommand('copy') } catch {}
+  }
+  setStatus(statusSel, ok ? 'Lien copié ✓' : 'Le lien est sélectionné : appuyez dessus puis « Copier ».')
+}
+
+// QR décoratif de l'aperçu (motif dérivé du numéro, ce n'est pas le vrai code)
+function fakeQr(seed) {
+  let h = 2166136261
+  for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296
+  const finder = (x, y) => (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13)
+  const inFinder = (x, y, ox, oy) => { const a = x - ox, b = y - oy; return a === 0 || a === 6 || b === 0 || b === 6 || (a > 1 && a < 5 && b > 1 && b < 5) }
+  let d = ''
+  for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) {
+    let on
+    if (x < 7 && y < 7) on = inFinder(x, y, 0, 0)
+    else if (x > 13 && y < 7) on = inFinder(x, y, 14, 0)
+    else if (x < 7 && y > 13) on = inFinder(x, y, 0, 14)
+    else on = !finder(x, y) && (x === 7 || y === 7 || x === 13 && y < 8 || y === 13 && x < 8 ? false : rnd() < 0.5)
+    if (on) d += `M${x} ${y}h1v1h-1z`
+  }
+  $('#p-qr-path').setAttribute('d', d)
+}
+
+// ---------- Aperçu ----------
+const TYPE_LABEL = { loyalty: 'Carte fidélité', membership: 'Carte membre', event: 'Billet', coupon: 'Coupon' }
+function renderPreview(card) {
+  const c = card.colors || {}
+  const pass = $('#pass')
+  pass.style.background = c.background || '#111'
+  pass.style.color = c.foreground || '#fff'
+  pass.querySelectorAll('.lbl').forEach(l => { l.style.color = c.label || 'inherit' })
+  const name = card.logoText || card.organization || ''
+  $('#p-org').textContent = name
+  if (typeof card.logoPng === 'string' && card.logoPng.startsWith('data:image/png;base64,')) {
+    $('#p-logo').src = card.logoPng; $('#p-logo').hidden = false; $('#p-mono').hidden = true
+  } else {
+    $('#p-mono').textContent = (name.trim()[0] || '★').toUpperCase()
+  }
+  if (card.points != null) { $('#p-pts').textContent = String(card.points); $('#p-pts-wrap').hidden = false }
+  $('#p-type').textContent = TYPE_LABEL[card.type] || 'Carte'
+  $('#p-title').textContent = card.title || ''
+  $('#p-holder').textContent = card.holderName || card.memberId || ''
+  $('#p-id').textContent = card.memberId || ''
+  fakeQr(card.memberId || card.id)
+  pass.setAttribute('aria-label', `Aperçu de votre carte ${card.organization}${card.holderName ? ', au nom de ' + card.holderName : ''}`)
+  pass.classList.remove('skeleton'); pass.classList.add('enter')
+  // mini-cartes dans les illustrations « où appuyer »
+  document.querySelectorAll('[data-mini]').forEach(m => { m.style.background = c.background || '#111' })
+}
+
+function renderNext(card) {
+  $('#alerts').href = `/espace/${encodeURIComponent(card.id)}`
+  const p = card.portal
+  if (p && typeof p.url === 'string' && /^https:\/\//i.test(p.url)) {
+    $('#portal').href = p.url
+    $('#portal-label').textContent = p.label || 'Notre site'
+    try { $('#portal-host').textContent = new URL(p.url).hostname.replace(/^www\./, '') } catch {}
+    $('#portal').hidden = false
+  }
+}
+
+// ---------- Ouverture du Wallet + état « retour » ----------
+// Après l'ouverture (ou si rien ne s'est passé), on affiche le message de réussite et le gros bouton.
+function walletFlow(kind, url) {
+  const key = `wallet-opened:${id}`
+  const done = () => {
+    if (!$(`#${kind}-done`).hidden) return
+    $(`#${kind}-done`).hidden = false
+    setStatus(`#${kind}-status`, '')
+    $(`#${kind}-btn`).focus({ preventScroll: true })
+    show('#next')
+  }
+  let left = false, timer = 0
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) left = true
+    else if (left) done()
+  })
+  window.addEventListener('pageshow', e => { if (e.persisted) done() })
+  window.addEventListener('pagehide', () => { left = true })
+  $(`#${kind}-btn`).addEventListener('click', () => {
+    try { sessionStorage.setItem(key, '1') } catch {}
+    clearTimeout(timer); timer = setTimeout(done, 2500)
+  })
+  let already = false
+  try { already = sessionStorage.getItem(key) === '1' } catch {}
+  if (already) { done(); return }                // retour sur la page : pas de 2e ouverture automatique
+  try { sessionStorage.setItem(key, '1') } catch {}
+  setStatus(`#${kind}-status`, kind === 'ios' ? 'Ouverture de Wallet…' : 'Ouverture de Google Wallet…', true)
+  setTimeout(() => { location.href = url }, 700) // laisse le temps de voir la carte
+  // Sur iPhone l'écran « Ajouter » se superpose sans quitter la page : on propose le bouton après quelques secondes
+  timer = setTimeout(done, kind === 'ios' ? 3500 : 4500)
+}
+
+// ---------- Navigateur intégré ----------
+function inAppFlow(app) {
+  // LINE ouvre lui-même le navigateur externe avec ce paramètre
+  if (app === 'LINE' && !/openExternalBrowser=1/.test(location.search)) {
+    location.replace(`${shareUrl}?openExternalBrowser=1`); return
+  }
+  const browser = isIOS ? 'Safari' : 'Chrome'
+  $('#inapp-browser').textContent = browser
+  $('#inapp-paste').textContent = browser
+  $('#inapp-app').textContent = app
+  $('#inapp-step1').textContent = isIOS ? '⋯' : '⋮'
+  $('#inapp-dots').textContent = isIOS ? '⋯' : '⋮'
+  const menuText = isIOS
+    ? ({ Instagram: '« Ouvrir dans un navigateur externe »', Facebook: '« Ouvrir dans un navigateur externe »', Messenger: '« Ouvrir dans un navigateur externe »' }[app] || '« Ouvrir dans Safari »')
+    : ({ Instagram: '« Ouvrir dans Chrome »', Facebook: '« Ouvrir dans le navigateur externe »', Messenger: '« Ouvrir dans le navigateur externe »' }[app] || '« Ouvrir dans le navigateur »')
+  $('#inapp-step2').textContent = menuText
+  $('#inapp-menu').textContent = menuText.replace(/[«»]/g, '').trim()
+  if (app === 'Telegram' && isIOS) $('#inapp-where').textContent = 'ou sur l’icône boussole, en bas à droite'
+  $('#inapp-url').value = shareUrl
+  $('#inapp-copy').addEventListener('click', () => copyLink('#inapp-status', '#inapp-url'))
+
+  const open = $('#inapp-open')
+  if (isAndroid) {
+    // intent:// : demande à Android d'ouvrir ce lien dans Chrome (repli sur la page normale)
+    const u = new URL(shareUrl)
+    open.href = `intent://${u.host}${u.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(shareUrl)};end`
+    open.textContent = 'Ouvrir dans Chrome'
+    open.hidden = false
+  } else if (isIOS) {
+    // iOS 17+ : x-safari-https:// ouvre Safari (sans effet sur les anciennes versions)
+    open.href = shareUrl.replace(/^https:/, 'x-safari-https:').replace(/^http:/, 'x-safari-http:')
+    open.textContent = 'Ouvrir dans Safari'
+    open.hidden = false
+    open.addEventListener('click', () => setTimeout(() => {
+      if (!document.hidden) setStatus('#inapp-status', 'Rien ne s’est passé ? Suivez les 2 étapes ci-dessus.')
+    }, 1500))
+  }
+  $('#title').textContent = 'Encore une étape'
+  $('#lead').textContent = 'Ouvrez ce lien dans votre navigateur pour ajouter la carte.'
+  show('#inapp')
+}
+
+// ---------- Démarrage ----------
 try {
-  const r = await fetch(`/api/cards/${id}`)
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Carte introuvable.')
+  let r
+  try { r = await fetch(`/api/cards/${encodeURIComponent(id)}`, { headers: { accept: 'application/json' } }) }
+  catch { throw Object.assign(new Error('Pas de connexion. Vérifiez internet puis réessayez.'), { retry: true, title: 'Connexion impossible' }) }
+  if (!r.ok) {
+    if (r.status === 404 || r.status === 400) throw Object.assign(new Error("Ce lien ne correspond à aucune carte. Il est peut-être incomplet ou la carte a été supprimée. Demandez un nouveau lien à l'entreprise."), { title: 'Carte introuvable' })
+    throw Object.assign(new Error((await r.json().catch(() => ({}))).error || 'Le service est momentanément indisponible.'), { retry: true, title: 'Petit souci' })
+  }
   const card = await r.json()
   document.title = `${card.organization} · ${card.title}`
+  renderPreview(card)
+  renderNext(card)
   $('#title').textContent = card.organization
-  $('#org').textContent = card.organization; $('#ctitle').textContent = card.title; $('#holder').textContent = card.holderName || ''
-  $('#card').style.background = card.colors.background; $('#card').style.color = card.colors.foreground; $('#card').hidden = false
+  $('#lead').textContent = 'Ajoutez votre carte en un geste. Elle sera toujours dans votre téléphone, même sans internet.'
 
-  const apple = `/api/cards/${id}/apple.pkpass`
-  if (isIOS) {
+  if (inApp) {
+    inAppFlow(inApp)
+  } else if (isIOS) {
+    const apple = `/api/cards/${encodeURIComponent(id)}/apple.pkpass`
     $('#ios-btn').href = apple
     show('#ios')
-    if (inApp) { $('#inapp-target').textContent = '« Ouvrir dans Safari »'; $('#inapp').hidden = false }
-    else location.href = apple            // Safari ouvre directement l'écran « Ajouter » de Wallet
+    walletFlow('ios', apple)
   } else if (isAndroid) {
-    const g = await (await fetch(`/api/cards/${id}/google`)).json()
-    if (!g.url) throw new Error("L'ajout à Google Wallet n'est pas encore activé pour cette carte.")
-    $('#android-btn').href = g.url
     show('#android')
-    if (inApp) $('#inapp').hidden = false
-    else location.href = g.url            // ouvre Google Wallet directement
+    setStatus('#android-status', 'Préparation de votre carte…', true)
+    let g
+    try {
+      const gr = await fetch(`/api/cards/${encodeURIComponent(id)}/google`)
+      g = await gr.json().catch(() => ({}))
+      if (!gr.ok) throw Object.assign(new Error(g.error || 'Google Wallet ne répond pas pour le moment.'), { retry: true, title: 'Google Wallet indisponible' })
+    } catch (e) {
+      if (e.title) throw e
+      throw Object.assign(new Error('Pas de connexion. Vérifiez internet puis réessayez.'), { retry: true, title: 'Connexion impossible' })
+    }
+    if (!g.url) throw Object.assign(new Error(`L'ajout à Google Wallet n'est pas encore activé pour cette carte. ${card.organization} peut vous l'envoyer autrement en attendant.`), { title: 'Bientôt disponible' })
+    $('#android-btn').href = g.url
+    $('#android-btn').removeAttribute('aria-disabled')
+    walletFlow('android', g.url)
   } else {
-    $('#qr').src = `/c/${id}/qr.svg`
+    $('#qr').src = `/c/${encodeURIComponent(id)}/qr.svg`
+    $('#desk-url').value = shareUrl
+    $('#desk-copy').addEventListener('click', () => copyLink('#desk-status', '#desk-url'))
+    $('#lead').textContent = 'Cette carte s\'ajoute depuis un téléphone (iPhone ou Android).'
     show('#desktop')
+    if (card.portal?.url) { $('#alerts').hidden = true; show('#next') }
   }
-} catch (e) { fail(e.message) }
+} catch (e) {
+  fail(e.title || 'Oups', e.message || 'Une erreur est survenue.', Boolean(e.retry))
+}
 </script>
 </body>
 </html>

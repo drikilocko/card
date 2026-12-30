@@ -10,6 +10,7 @@ const state = {
   status: { apple: false, google: false },
   googleResult: null,
   currentId: null,
+  cards: new Map(),
 }
 
 let preview = null
@@ -286,6 +287,7 @@ function showResult(card) {
   $('#share-url').value = shareUrl
   $('#share-qr').src = `/c/${encodeURIComponent(card.id)}/qr.svg`
   updateAppleLabel()
+  $('#result-manage').replaceChildren(managePanel(card))
   googleMsg.hidden = true
   googleJson.hidden = true
   googleJson.open = false
@@ -373,17 +375,49 @@ $('#cancel-edit').addEventListener('click', () => { setEditing(null); result.hid
 $('#reset-demo').addEventListener('click', () => { setEditing(null); result.hidden = true; loadDemo() })
 
 /* ---------- Liste « Mes cartes » ---------- */
-const list = $('#cards'), empty = $('#cards-empty')
+const list = $('#cards'), empty = $('#cards-empty'), noMatch = $('#cards-nomatch')
+const searchInput = $('#cards-search'), countEl = $('#cards-count')
+const openPanels = new Set()   // cartes dont le panneau « Gérer » est ouvert (conservé au rechargement)
+const fold = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const newestFirst = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+
 async function loadCards() {
   let cards
   try { cards = await api('GET', '/api/cards') } catch (err) { showAlert('Liste des cartes : ' + err.message); return }
-  cards = Array.isArray(cards) ? cards : []
+  cards = (Array.isArray(cards) ? cards : []).sort(newestFirst)
+  state.cards = new Map(cards.map(c => [c.id, c]))
+  for (const id of openPanels) if (!state.cards.has(id)) openPanels.delete(id)
   empty.hidden = cards.length > 0
   list.replaceChildren(...cards.map(cardItem))
+  applyFilter()
 }
 
+function applyFilter() {
+  const q = fold(searchInput.value.trim())
+  let shown = 0
+  for (const li of list.children) {
+    const ok = !q || li.dataset.search.includes(q)
+    li.hidden = !ok
+    if (ok) shown++
+  }
+  const total = list.children.length
+  countEl.textContent = total ? (q ? `(${shown} sur ${total})` : `(${total})`) : ''
+  noMatch.hidden = !(q && total && !shown)
+  noMatch.textContent = noMatch.hidden ? '' : `Aucune carte ne correspond à « ${searchInput.value.trim()} ».`
+}
+searchInput.addEventListener('input', applyFilter)
+searchInput.addEventListener('keydown', e => { if (e.key === 'Escape' && searchInput.value) { searchInput.value = ''; applyFilter() } })
+
+const metaText = card => [card.holderName ? card.organization : '', card.memberId && `n° ${card.memberId}`, card.points != null && `${card.points} pt${card.points > 1 ? 's' : ''}`].filter(Boolean).join(' · ')
+
 function cardItem(card) {
+  const id = card.id
+  const current = () => state.cards.get(id) || card
   const li = document.createElement('li')
+  li.dataset.id = id
+  li.dataset.search = fold([card.organization, card.title, card.holderName, card.memberId].join(' '))
+  const row = document.createElement('div')
+  row.className = 'card-row'
   const sw = document.createElement('span')
   sw.className = 'swatch'
   sw.style.background = card.colors?.background || '#111'
@@ -391,38 +425,79 @@ function cardItem(card) {
   const info = document.createElement('div')
   info.className = 'card-info'
   const t = document.createElement('strong')
-  t.textContent = `${card.organization} · ${card.title}`
+  t.textContent = card.holderName || `${card.organization} · ${card.title}`
   const s = document.createElement('span')
-  s.textContent = [card.holderName, card.memberId].filter(Boolean).join(' · ')
+  s.className = 'card-meta'
+  s.textContent = metaText(card)
   info.append(t, s)
+
+  const panelId = `manage-${id}`
+  const manage = btn('Gérer', `Gérer la carte de ${card.holderName || card.organization} : points, notification`)
+  manage.classList.remove('ghost')
+  manage.classList.add('primary', 'manage-toggle')
+  manage.setAttribute('aria-expanded', 'false')
+  manage.setAttribute('aria-controls', panelId)
 
   const actions = document.createElement('div')
   actions.className = 'card-actions'
-  const open = btn('Ouvrir', `Afficher les boutons Wallet pour ${card.organization}`)
-  open.addEventListener('click', () => showResult(card))
+  const open = btn('Lien', `Afficher le lien et les boutons Wallet pour ${card.organization}`)
+  open.addEventListener('click', () => showResult(current()))
   const edit = btn('Modifier', `Modifier la carte ${card.organization}`)
   edit.addEventListener('click', () => {
+    const c = current()
     hideAlert()
-    fillForm(card)
-    setEditing(card)
-    showResult(card)
+    fillForm(c)
+    setEditing(c)
+    showResult(c)
     form.elements.organization.focus()
     form.scrollIntoView({ behavior: 'smooth', block: 'start' })
   })
   const del = btn('Supprimer', `Supprimer la carte ${card.organization}`)
   del.classList.add('danger')
   del.addEventListener('click', async () => {
-    if (!confirm(`Supprimer la carte « ${card.organization} · ${card.title} » ?`)) return
+    const c = current()
+    if (!confirm(`Supprimer la carte « ${c.organization} · ${c.title}${c.holderName ? ' · ' + c.holderName : ''} » ?`)) return
     try {
-      await api('DELETE', `/api/cards/${encodeURIComponent(card.id)}`)
-      if (state.editingId === card.id) setEditing(null)
-      if (state.currentId === card.id) { result.hidden = true; state.currentId = null }
+      await api('DELETE', `/api/cards/${encodeURIComponent(id)}`)
+      if (state.editingId === id) setEditing(null)
+      if (state.currentId === id) { result.hidden = true; state.currentId = null }
+      openPanels.delete(id)
       showAlert('Carte supprimée.', 'info')
       loadCards()
     } catch (err) { showAlert(err.message) }
   })
+  const more = make('p', 'muted small panel-more', 'Autres actions')
+  actions.prepend(more)
   actions.append(open, edit, del)
-  li.append(sw, info, actions)
+  row.append(sw, info, manage)
+
+  const panel = document.createElement('div')
+  panel.className = 'card-panel'
+  panel.id = panelId
+  panel.setAttribute('role', 'region')
+  panel.setAttribute('aria-label', `Gérer la carte de ${card.holderName || card.organization}`)
+  panel.hidden = true
+
+  const setOpen = on => {
+    manage.setAttribute('aria-expanded', String(on))
+    manage.textContent = on ? 'Fermer' : 'Gérer'
+    li.classList.toggle('open', on)
+    panel.hidden = !on
+    if (on) {
+      panel.replaceChildren(managePanel(current()), actions)
+      openPanels.add(id)
+    } else {
+      panel.replaceChildren()
+      openPanels.delete(id)
+    }
+  }
+  manage.addEventListener('click', () => {
+    const on = manage.getAttribute('aria-expanded') !== 'true'
+    setOpen(on)
+    if (on) panel.querySelector('.pts-plus')?.focus({ preventScroll: true })
+  })
+  li.append(row, panel)
+  if (openPanels.has(id)) setOpen(true)
   return li
 }
 function btn(text, label) {
@@ -434,6 +509,225 @@ function btn(text, label) {
   return b
 }
 $('#refresh').addEventListener('click', loadCards)
+
+/* ---------- Gérer une carte : points, notification, état sur les téléphones ---------- */
+const TEMPLATES = ['Votre commande est prête ✅', '−10 % ce week-end 🎉', 'Rappel : votre rendez-vous demain', 'Merci pour votre visite !']
+const STEPS = [1, 5, 10]
+const managers = new Set()   // panneaux affichés : mis à jour ensemble quand une carte change
+let uidSeq = 0
+const uid = p => `${p}-${++uidSeq}`
+const plural = (n, word) => `${n} ${word}${Math.abs(n) > 1 ? 's' : ''}`
+
+function make(tag, cls, text) {
+  const n = document.createElement(tag)
+  if (cls) n.className = cls
+  if (text != null) n.textContent = String(text)
+  return n
+}
+
+/** Une carte a changé (points) : liste, panneaux ouverts et formulaire en cours restent cohérents. */
+function cardChanged(card) {
+  state.cards.set(card.id, card)
+  for (const m of managers) {
+    if (!m.root.isConnected) managers.delete(m)
+    else if (m.id === card.id) m.update(card)
+  }
+  const li = [...list.children].find(x => x.dataset.id === card.id)
+  const meta = li?.querySelector('.card-meta')
+  if (meta) meta.textContent = metaText(card)
+  if (state.editingId === card.id) { form.elements.points.value = card.points ?? ''; schedulePreview() }
+}
+
+function managePanel(card) {
+  const id = card.id
+  const root = make('div', 'manage')
+
+  /* --- État sur les téléphones --- */
+  const statusRow = make('div', 'chips')
+  statusRow.setAttribute('aria-live', 'polite')
+  const statusBox = make('div', 'manage-status')
+  const reload = make('button', 'icon-btn chip-reload', '↻')
+  reload.type = 'button'
+  reload.setAttribute('aria-label', 'Actualiser l’état sur les téléphones')
+  reload.title = 'Actualiser'
+  statusBox.append(statusRow, reload)
+  const chip = (text, kind) => make('span', `chip ${kind}`, text)
+  async function loadWalletStatus() {
+    statusRow.replaceChildren(chip('État des téléphones…', 'muted'))
+    reload.disabled = true
+    try {
+      const s = await api('GET', `/api/cards/${encodeURIComponent(id)}/wallet-status`)
+      const chips = []
+      if (!s.generated) chips.push(chip('Pas encore ajoutée sur un téléphone', 'warn'))
+      else {
+        chips.push(s.appleDevices > 0 ? chip(`Sur iPhone ✓${s.appleDevices > 1 ? ` (${s.appleDevices})` : ''}`, 'ok') : chip('iPhone : pas encore ajoutée', 'muted'))
+        chips.push(s.googleSaved ? chip('Google Wallet ✓', 'ok') : chip('Google Wallet : pas encore', 'muted'))
+      }
+      chips.push(chip(`Alertes web : ${s.pushSubscribers || 0}`, s.pushSubscribers > 0 ? 'ok' : 'muted'))
+      if (s.lastSeen) {
+        const d = new Date(s.lastSeen)
+        if (!Number.isNaN(d.getTime())) chips.push(chip(`Vue le ${d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`, 'muted'))
+      }
+      statusRow.replaceChildren(...chips)
+    } catch (err) {
+      statusRow.replaceChildren(chip('État indisponible : ' + err.message, 'warn'))
+    } finally { reload.disabled = false }
+  }
+  reload.addEventListener('click', loadWalletStatus)
+
+  /* --- Points --- */
+  const pts = make('section', 'pts')
+  const ptsTitle = make('h4', null, 'Points')
+  ptsTitle.id = uid('pts-title')
+  pts.setAttribute('aria-labelledby', ptsTitle.id)
+  const balance = make('p', 'pts-balance')
+  balance.setAttribute('aria-live', 'polite')
+  balance.setAttribute('aria-atomic', 'true')
+  const num = make('span', 'pts-num')
+  const unit = make('span', 'pts-unit')
+  balance.append(num, unit)
+
+  const steps = make('div', 'pts-steps')
+  steps.setAttribute('role', 'group')
+  steps.setAttribute('aria-label', 'Nombre de points par appui')
+  const custom = make('input', 'pts-custom')
+  Object.assign(custom, { type: 'number', min: 1, max: 100000, step: 1, inputMode: 'numeric', placeholder: 'Nombre', hidden: true })
+  custom.setAttribute('aria-label', 'Nombre de points personnalisé')
+  let step = 1
+  const stepBtns = []
+  const mkStep = (label, value) => {
+    const b = make('button', 'step', label)
+    b.type = 'button'
+    b.setAttribute('aria-pressed', String(value === step))
+    b.addEventListener('click', () => {
+      for (const x of stepBtns) x.setAttribute('aria-pressed', String(x === b))
+      custom.hidden = value !== 'custom'
+      if (value === 'custom') { custom.focus(); step = Math.trunc(Number(custom.value)) || 0 } else step = value
+      syncControls()
+    })
+    stepBtns.push(b)
+    return b
+  }
+  steps.append(...STEPS.map(v => mkStep(String(v), v)), mkStep('Autre', 'custom'), custom)
+  custom.addEventListener('input', () => { step = Math.max(0, Math.trunc(Number(custom.value)) || 0); syncControls() })
+
+  const controls = make('div', 'pts-controls')
+  const minus = make('button', 'btn big pts-minus')
+  const plus = make('button', 'btn big primary pts-plus')
+  minus.type = plus.type = 'button'
+  controls.append(minus, plus)
+  const ptsMsg = make('p', 'manage-msg')
+  ptsMsg.setAttribute('role', 'status')
+  pts.append(ptsTitle, balance, steps, controls, ptsMsg)
+
+  let points = card.points ?? 0
+  let chain = Promise.resolve()
+  function renderBalance() {
+    num.textContent = new Intl.NumberFormat('fr-FR').format(points)
+    unit.textContent = Math.abs(points) > 1 ? ' points' : ' point'
+  }
+  function syncControls() {
+    const ok = step >= 1 && step <= 100000
+    minus.textContent = ok ? `− ${step}` : '−'
+    plus.textContent = ok ? `+ ${step}` : '+'
+    minus.setAttribute('aria-label', ok ? `Retirer ${plural(step, 'point')}` : 'Retirer des points')
+    plus.setAttribute('aria-label', ok ? `Ajouter ${plural(step, 'point')}` : 'Ajouter des points')
+    plus.disabled = !ok
+    minus.disabled = !ok || points - step < 0
+  }
+  function apply(sign) {
+    const delta = sign * step
+    if (!delta) return
+
+    ptsMsg.className = 'manage-msg'
+    ptsMsg.textContent = 'Enregistrement…'
+    chain = chain.then(async () => {
+      try {
+        const r = await api('POST', `/api/cards/${encodeURIComponent(id)}/points`, { delta })
+        cardChanged(r.card)
+        const w = r.wallet
+        const phone = !w ? 'La carte n’est pas encore sur un téléphone.'
+          : w.error ? `Téléphone non mis à jour : ${w.error}`
+          : w.notifiedDevices > 0 ? `Le client est prévenu (${plural(w.notifiedDevices, 'téléphone')}).`
+          : 'Carte mise à jour.'
+        ptsMsg.className = 'manage-msg ' + (w?.error ? 'warn' : 'ok')
+        ptsMsg.textContent = `${delta > 0 ? '+' : '−'}${Math.abs(delta)} → solde ${r.card.points}. ${phone}`
+      } catch (err) {
+        ptsMsg.className = 'manage-msg err'
+        ptsMsg.textContent = err.message
+      } finally { syncControls() }
+    })
+  }
+  minus.addEventListener('click', () => apply(-1))
+  plus.addEventListener('click', () => apply(1))
+
+  /* --- Notification --- */
+  const notif = make('section', 'notif')
+  const nTitle = make('h4', null, 'Envoyer une notification')
+  nTitle.id = uid('notif-title')
+  notif.setAttribute('aria-labelledby', nTitle.id)
+  const hint = make('p', 'muted small', 'Le message s’affiche sur l’écran verrouillé des clients qui ont ajouté la carte.')
+  const taId = uid('notif-msg')
+  const taLabel = make('label', 'visually-hidden', 'Message de la notification')
+  taLabel.htmlFor = taId
+  const ta = make('textarea')
+  Object.assign(ta, { id: taId, rows: 3, maxLength: 200, placeholder: 'Votre message (200 caractères max)' })
+  const counter = make('span', 'muted small counter', '0 / 200')
+  counter.id = uid('notif-count')
+  ta.setAttribute('aria-describedby', counter.id)
+  const tpl = make('div', 'templates')
+  tpl.setAttribute('role', 'group')
+  tpl.setAttribute('aria-label', 'Messages tout prêts')
+  for (const text of TEMPLATES) {
+    const b = make('button', 'tpl', text)
+    b.type = 'button'
+    b.addEventListener('click', () => { ta.value = text; syncNotif(); ta.focus() })
+    tpl.append(b)
+  }
+  const send = make('button', 'btn primary send', 'Envoyer la notification')
+  send.type = 'button'
+  const nMsg = make('p', 'manage-msg')
+  nMsg.setAttribute('role', 'status')
+  const sendRow = make('div', 'send-row')
+  sendRow.append(counter, send)
+  notif.append(nTitle, hint, tpl, taLabel, ta, sendRow, nMsg)
+  function syncNotif() {
+    counter.textContent = `${ta.value.length} / 200`
+    send.disabled = !ta.value.trim()
+  }
+  ta.addEventListener('input', syncNotif)
+  send.addEventListener('click', async () => {
+    const message = ta.value.trim()
+    if (!message) return
+    send.disabled = true
+    send.setAttribute('aria-busy', 'true')
+    nMsg.className = 'manage-msg'
+    nMsg.textContent = 'Envoi…'
+    try {
+      const r = await api('POST', `/api/cards/${encodeURIComponent(id)}/notify`, { message })
+      const n = Number(r?.notifiedDevices) || 0
+      nMsg.className = 'manage-msg ok'
+      nMsg.textContent = n > 0 ? `Envoyé à ${plural(n, 'téléphone')}.` : 'Message enregistré sur la carte, mais aucun téléphone ne l’a encore ajoutée.'
+      ta.value = ''
+    } catch (err) {
+      nMsg.className = 'manage-msg err'
+      nMsg.textContent = err.message
+    } finally {
+      send.removeAttribute('aria-busy')
+      syncNotif()
+    }
+  })
+
+  root.append(statusBox, pts, notif)
+  const m = {
+    id, root,
+    update(c) { points = c.points ?? 0; renderBalance(); syncControls() },
+  }
+  managers.add(m)
+  renderBalance(); syncControls(); syncNotif()
+  loadWalletStatus()
+  return root
+}
 
 /* ---------- Démarrage ---------- */
 async function loadDemo() {

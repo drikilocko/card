@@ -10,6 +10,9 @@ import { createSaveUrl } from './src/google/wallet.js'
 import { renderGoogleLogo } from './src/assets.js'
 import QRCode from 'qrcode'
 import { readFileSync } from 'node:fs'
+import { pushRouter } from './src/routes/push.js'
+import { businessRouter } from './src/routes/business.js'
+import { sendPushToCard, countSubscribers, removeAllSubscriptions } from './src/push.js'
 import { walletwalletEnabled, getWalletWalletPass, notifyWalletWallet, startWelcomeWatcher, syncWalletWallet, revokeWalletWallet } from './src/walletwallet.js'
 
 export const app = express()
@@ -93,6 +96,7 @@ app.delete('/api/cards/:id', async (req, res) => {
   const card = await loadCard(req.params.id)
   // supprimée aussi chez WalletWallet : la carte devient invalide sur les téléphones
   if (walletwalletEnabled()) await revokeWalletWallet(card.id).catch(e => console.error(e.message))
+  await removeAllSubscriptions(card.id)
   await deleteCard(card.id)
   res.status(204).end()
 })
@@ -120,12 +124,22 @@ app.post('/api/cards/:id/notify', async (req, res) => {
   const card = await loadCard(req.params.id)
   const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 200) : ''
   if (!message) throw httpError(400, 'Message vide.')
-  res.json(await notifyWalletWallet(card, message))
+  // Même message sur la carte Wallet (silencieux) ET en alerte web (qui sonne)
+  const [wallet, push] = await Promise.allSettled([
+    walletwalletEnabled() ? notifyWalletWallet(card, message) : Promise.reject(httpError(409, 'Wallet non configuré.')),
+    countSubscribers(card.id).then(n => n > 0 ? sendPushToCard(card.id, { title: card.organization, body: message }) : { sent: 0, failed: 0, removed: 0 }),
+  ])
+  if (wallet.status === 'rejected' && !(push.value?.sent > 0)) throw wallet.reason
+  res.json({
+    ...(wallet.status === 'fulfilled' ? wallet.value : { notifiedDevices: 0, walletError: wallet.reason.message }),
+    push: push.status === 'fulfilled' ? push.value : { sent: 0, error: push.reason.message },
+  })
 })
 
 // Page client « 1 lien pour tous » : détecte iPhone / Android et ouvre le bon portefeuille
 app.get('/c/:id', async (req, res) => {
-  await loadCard(req.params.id)
+  // la page affiche elle-même un message clair si la carte n'existe pas (ancien lien…)
+  if (!UUID.test(req.params.id)) throw httpError(404, 'Carte introuvable.')
   res.sendFile(resolve(import.meta.dirname, 'public', 'add.html'))
 })
 // QR code de cette page (affiché sur ordinateur, à imprimer en caisse…)
@@ -150,6 +164,11 @@ app.get('/api/cards/:id/google-logo.png', async (req, res) => {
   res.type('png').set('Cache-Control', 'public, max-age=300').send(await renderGoogleLogo(card))
 })
 
+// Espace client + alertes web (notifications qui sonnent)
+app.use(pushRouter)
+// Outils comptoir : points +/−, statut de la carte sur les téléphones
+app.use(businessRouter)
+
 app.use('/api', (req, res) => res.status(404).json({ error: 'Route introuvable.' }))
 
 // Gestion des erreurs : jamais de pile renvoyée au client
@@ -158,7 +177,7 @@ app.use((err, req, res, next) => {
   let message = err.message
   if (err.type === 'entity.too.large') message = 'Requête trop volumineuse (1 Mo max).'
   else if (err.type === 'entity.parse.failed') message = 'JSON invalide.'
-  else if (code >= 500) { console.error(err); message = 'Erreur interne du serveur.' }
+  else if (code >= 500 && !(code === 502 || code === 503)) { console.error(err); message = 'Erreur interne du serveur.' }
   if (res.headersSent) return next(err)
   res.status(code).json({ error: message, ...(err.existingId ? { existingId: err.existingId } : {}) })
 })

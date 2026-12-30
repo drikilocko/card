@@ -13,6 +13,10 @@
       <span>Wallet Cards</span>
       <span class="tag">MVP</span>
     </div>
+    <nav class="quicknav" aria-label="Raccourcis">
+      <a href="#form-title">Créer</a>
+      <a href="#list-title">Mes cartes</a>
+    </nav>
     <div id="status" class="status" role="status" aria-live="polite">Vérification de la configuration…</div>
   </header>
 
@@ -158,6 +162,10 @@
             <div class="share-row"><input id="share-url" readonly aria-label="Lien de la carte"><button type="button" class="btn" id="share-copy">Copier</button></div>
           </div>
         </div>
+        <section class="result-manage" aria-labelledby="result-manage-title">
+          <h3 id="result-manage-title">Au comptoir</h3>
+          <div id="result-manage"></div>
+        </section>
         <p id="google-msg" class="note" hidden></p>
         <details id="google-json" hidden>
           <summary>Voir le JSON Google Wallet</summary>
@@ -169,11 +177,16 @@
 
   <section class="panel list-panel" aria-labelledby="list-title">
     <div class="list-head">
-      <h2 id="list-title">Mes cartes</h2>
+      <h2 id="list-title" tabindex="-1">Mes cartes <span class="muted" id="cards-count"></span></h2>
       <button type="button" class="btn ghost small" id="refresh">Actualiser</button>
+    </div>
+    <div class="list-search" role="search">
+      <label for="cards-search" class="visually-hidden">Rechercher une carte</label>
+      <input id="cards-search" type="search" placeholder="Rechercher : nom, n° de membre, entreprise…" autocomplete="off" enterkeyhint="search" aria-describedby="cards-count">
     </div>
     <ul id="cards" class="cards"></ul>
     <p id="cards-empty" class="muted" hidden>Aucune carte pour l'instant.</p>
+    <p id="cards-nomatch" class="muted" role="status" hidden></p>
   </section>
 
   <noscript><p class="alert">JavaScript est nécessaire pour utiliser cette page.</p></noscript>
