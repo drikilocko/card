@@ -74,7 +74,7 @@ routes.use('/api', rateLimit, express.json({ limit: '1mb' }))
 
 routes.get('/api/status', (req, res) => {
   const s = status(), ww = walletwalletEnabled()
-  res.json({ apple: s.apple || ww, google: s.google || ww, provider: ww && !s.apple ? 'walletwallet' : 'propre', publicUrl: config.publicBase, basePath: config.basePath, storage: redisEnv() ? 'redis' : 'fichiers' })
+  res.json({ apple: s.apple || ww, google: s.google || ww, provider: ww && !s.apple ? 'walletwallet' : 'propre', publicUrl: config.publicBase, basePath: config.basePath, storage: redisEnv() ? 'redis' : 'fichiers', storageVars: Object.keys(process.env).filter(k => /REDIS|KV_|UPSTASH/.test(k)) })
 })
 // Carte de démo avec le logo Dreamspace
 const DREAMSPACE_LOGO = (() => { try { return 'data:image/png;base64,' + readFileSync(resolve(PUBLIC_DIR, 'brand/dreamspace-logo.png')).toString('base64') } catch { return null } })()

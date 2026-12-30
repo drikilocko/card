@@ -128,8 +128,17 @@ export function createRedisKv({ url, token, prefix = 'wc:', fetch: doFetch = glo
 // ---------------------------------------------------------------------------
 /** Paramètres Redis lus dans l'environnement, ou null (→ fichiers). */
 export function redisEnv(env = process.env) {
-  const url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL
-  const token = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN
+  let url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL
+  let token = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN
+  if (!url || !token) {
+    // Vercel peut ajouter un préfixe choisi à la connexion (ex. STORAGE_KV_REST_API_URL)
+    for (const k of Object.keys(env)) {
+      const m = k.match(/^(.*?)(KV_REST_API_URL|UPSTASH_REDIS_REST_URL)$/)
+      if (!m || !env[k]) continue
+      const t = env[m[1] + m[2].replace('URL', 'TOKEN')]
+      if (t) { url = env[k]; token = t; break }
+    }
+  }
   return url && token ? { url, token, prefix: env.KV_PREFIX ?? 'wc:' } : null
 }
 
