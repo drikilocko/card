@@ -158,7 +158,7 @@ async function main() {
 function guideLayout() {
   if (iosChrome) return { arrow: 'up right', sheet: 'at-bottom', cap: 'Touchez <b>Partager</b> en haut', bar: 'top', icon: 3 }
   if (isIPad) return { arrow: 'up right', sheet: 'at-bottom', cap: 'Touchez <b>Partager</b> en haut', bar: 'top', icon: 3 }
-  if (safariMajor && safariMajor >= 26) return { arrow: 'down right', sheet: 'at-bottom', cap: 'Touchez <b>⋯</b> puis <b>Partager</b>', bar: 'bottom', icon: 3, dots: true }
+  // iPhone (Safari) : bouton Partager en bas au centre
   return { arrow: 'down center', sheet: 'at-bottom', cap: 'Touchez <b>Partager</b> en bas', bar: 'bottom', icon: 2 }
 }
 const SHARE_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>'
