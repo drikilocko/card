@@ -16,20 +16,23 @@
   }
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; }
-  body { margin:0; min-height:100dvh; background:var(--bg); color:var(--ink);
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); overflow-y:auto;
     font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    padding:max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
-  main { width:min(440px, 100%); margin:0 auto; }
-  h1 { font-size:23px; line-height:1.2; margin:18px 0 6px; text-align:center; letter-spacing:-.01em; }
+    padding:max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom)); }
+  /* Tout tient dans l'écran : la carte rétrécit selon la hauteur disponible */
+  main { width:min(440px, 100%); margin:0 auto; min-height:100%; display:flex; flex-direction:column; justify-content:center; gap:10px; }
+  .grow { flex:1 1 0; min-height:4px; max-height:40px; }
+  h1 { font-size:22px; line-height:1.2; margin:6px 0 0; text-align:center; letter-spacing:-.01em; }
   h2 { font-size:17px; margin:0 0 6px; }
   p { margin:6px 0; color:var(--muted); }
-  .lead { text-align:center; font-size:16px; }
+  .lead { text-align:center; font-size:15px; margin:0; }
   b, strong { color:var(--ink); }
   [hidden] { display:none !important; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 
   /* ---------- Aperçu de la carte ---------- */
-  .pass { position:relative; margin:4px auto 0; width:100%; max-width:340px; aspect-ratio:1.586; border-radius:18px; padding:16px 18px;
+  .pass { position:relative; margin:0 auto; flex:none; width:min(100%, 340px, max(280px, calc((100dvh - 420px) * 1.586))); aspect-ratio:1.586; border-radius:18px; padding:16px 18px;
     background:#111; color:#fff; box-shadow:var(--shadow); overflow:hidden; display:grid; grid-template-rows:auto 1fr auto; isolation:isolate; }
   .pass::after { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
     background:linear-gradient(135deg, rgba(255,255,255,.16), rgba(255,255,255,0) 45%, rgba(0,0,0,.18)); }
@@ -56,8 +59,9 @@
   @keyframes rise { from { transform:translateY(14px) scale(.97); opacity:0 } }
 
   /* ---------- Panneaux ---------- */
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:18px; margin-top:16px; }
-  .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:56px; margin-top:12px; padding:0 18px;
+  .panel { margin:0; }
+  .panel.box { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:16px; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:56px; margin-top:10px; padding:0 18px;
     border-radius:14px; background:#000; color:#fff; font-family:inherit; font-size:17px; font-weight:600; line-height:1.2; text-decoration:none; border:0; cursor:pointer;
     -webkit-tap-highlight-color:transparent; transition:transform .12s; }
   .btn:active { transform:scale(.98); }
@@ -67,10 +71,11 @@
   .btn.blue { background:#0a5bc4; color:#fff; }
   .btn[aria-disabled="true"] { opacity:.6; pointer-events:none; }
   a:focus-visible, button:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
-  .status { text-align:center; font-size:15px; margin-top:12px; min-height:1.4em; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .status:empty { display:none; }
+  .status { text-align:center; font-size:15px; margin-top:8px; min-height:1.4em; display:flex; align-items:center; justify-content:center; gap:8px; }
   .spin { width:16px; height:16px; border:2.5px solid var(--line); border-top-color:var(--ink); border-radius:50%; animation:s 1s linear infinite; flex:none; }
   @keyframes s { to { transform:rotate(360deg) } }
-  .ok { background:var(--okbg); border-radius:14px; padding:14px 16px; display:flex; gap:12px; align-items:flex-start; margin-top:4px; }
+  .ok { background:var(--okbg); border-radius:14px; padding:10px 14px; display:flex; gap:10px; align-items:center; font-size:15px; }
   .ok svg { flex:none; color:var(--ok); margin-top:2px; }
   .ok p { margin:2px 0 0; }
   .warn { background:var(--warnbg); border:1px solid var(--warnline); color:var(--warnink); border-radius:14px; padding:14px 16px; }
@@ -109,14 +114,34 @@
   .linkbox { display:flex; gap:8px; margin-top:12px; }
   .linkbox input { flex:1; min-width:0; height:48px; border-radius:12px; border:1.5px solid var(--line); background:var(--bg); color:var(--ink);
     padding:0 12px; font-family:inherit; font-size:14px; }
-  .next { display:grid; gap:10px; margin-top:16px; }
-  .next a { display:flex; align-items:center; gap:12px; padding:14px 16px; border-radius:14px; background:var(--panel); border:1px solid var(--line);
-    color:var(--ink); text-decoration:none; font-weight:600; }
-  .next a small { display:block; font-weight:400; color:var(--muted); font-size:13px; }
-  .next a .ic { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; flex:none; background:var(--bg); }
-  .next a .go { margin-left:auto; color:var(--muted); flex:none; }
-  footer { text-align:center; font-size:12px; color:var(--muted); margin-top:22px; }
+  /* Rangée d'actions secondaires (s'ouvrent en pop-up ou vers une autre page) */
+  .next { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; }
+  .next a, .next button { display:flex; align-items:center; gap:8px; height:44px; padding:0 16px; border-radius:999px; background:var(--panel);
+    border:1px solid var(--line); color:var(--ink); text-decoration:none; font:600 15px/1 inherit; font-family:inherit; cursor:pointer; }
+  .next svg { flex:none; }
+  footer { text-align:center; font-size:12px; color:var(--muted); }
+  .perks { list-style:none; margin:0; padding:0; display:flex; justify-content:center; flex-wrap:wrap; gap:6px; }
+  .perks li { font-size:12.5px; white-space:nowrap; font-weight:600; padding:6px 10px; border-radius:999px; background:var(--panel); border:1px solid var(--line); display:flex; gap:5px; align-items:center; }
 
+  /* Pop-up (feuille qui monte du bas) */
+  dialog.sheet { border:0; padding:0; margin:auto auto 0; width:min(480px, 100%); max-height:85dvh; overflow:auto; border-radius:22px 22px 0 0;
+    background:var(--panel); color:var(--ink); box-shadow:0 -10px 40px rgba(0,0,0,.25); }
+  dialog.sheet::backdrop { background:rgba(0,0,0,.45); }
+  dialog.sheet[open] { animation:up .28s cubic-bezier(.2,.8,.2,1); }
+  @keyframes up { from { transform:translateY(40px); opacity:.4 } }
+  .sheet-in { padding:10px 20px max(22px, env(safe-area-inset-bottom)); }
+  .sheet-in .grab { width:40px; height:5px; border-radius:3px; background:var(--line); margin:0 auto 12px; }
+  .sheet-in h2 { text-align:center; margin-bottom:10px; }
+  .sheet-in .close { margin-top:16px; }
+
+  /* Petits écrans (iPhone SE…) : on serre encore pour éviter tout défilement */
+  @media (max-height: 620px) {
+    main { gap:7px; }
+    h1 { font-size:19px; margin:2px 0 0; }
+    .lead { font-size:14px; }
+    footer, .grow { display:none; }
+    .ok { padding:8px 12px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation:none !important; transition:none !important; }
     .tap::after { opacity:1; transform:none; }
@@ -143,20 +168,25 @@
 
   <h1 id="title">Votre carte</h1>
   <p class="lead" id="lead">Préparation de votre carte…</p>
+  <ul class="perks" id="perks" hidden aria-label="Pourquoi ajouter la carte">
+    <li><span aria-hidden="true">⭐</span>Points en direct</li>
+    <li><span aria-hidden="true">🎁</span>Offres</li>
+    <li><span aria-hidden="true">📶</span>Sans internet</li>
+  </ul>
 
   <!-- iPhone / iPad -->
   <section class="panel" id="ios" hidden aria-labelledby="ios-h">
     <h2 id="ios-h" class="sr">Ajouter à Apple Wallet</h2>
     <div id="ios-done" class="ok" hidden role="status">
       <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <div><b>Votre carte est dans votre Wallet&nbsp;? Parfait&nbsp;!</b><p>Sinon, appuyez sur le bouton ci-dessous pour l'ajouter.</p></div>
+      <b>Carte ajoutée&nbsp;? Parfait&nbsp;!</b>
     </div>
-    <div class="demo ios" aria-hidden="true">
+    <template id="help-ios"><div class="demo ios" aria-hidden="true">
       <div class="bar"><span>Annuler</span><span class="tap">Ajouter</span></div>
       <div class="mini" data-mini></div>
       <svg class="finger" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 013 0V10l5.1 1a2 2 0 011.6 2.3l-.9 5.2A3 3 0 0114.9 21H11a3 3 0 01-2.4-1.2L5 15a1.5 1.5 0 012.3-1.9L9 14.6z" fill="#ffd9b8" stroke="#6b4a2b" stroke-width="1.2"/></svg>
     </div>
-    <p style="text-align:center">Dans l'écran qui s'ouvre, appuyez sur <b>Ajouter</b> en haut à droite.</p>
+    <p style="text-align:center">Dans l'écran qui s'ouvre, appuyez sur <b>Ajouter</b> en haut à droite. La carte arrive dans l'app <b>Cartes</b> (Wallet).</p></template>
     <a class="btn" id="ios-btn" href="#">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3.5" fill="currentColor" opacity=".25"/><rect x="2" y="7" width="20" height="13" rx="3.5" fill="currentColor"/></svg>
       Ajouter à Apple Wallet</a>
@@ -168,14 +198,14 @@
     <h2 id="android-h" class="sr">Ajouter à Google Wallet</h2>
     <div id="android-done" class="ok" hidden role="status">
       <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <div><b>Votre carte est dans votre Wallet&nbsp;? Parfait&nbsp;!</b><p>Sinon, appuyez sur le bouton ci-dessous pour l'ajouter.</p></div>
+      <b>Carte ajoutée&nbsp;? Parfait&nbsp;!</b>
     </div>
-    <div class="demo android" aria-hidden="true">
+    <template id="help-android"><div class="demo android" aria-hidden="true">
       <div class="mini" data-mini></div>
       <div class="sheet"><span class="tap">Enregistrer</span></div>
       <svg class="finger" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 013 0V10l5.1 1a2 2 0 011.6 2.3l-.9 5.2A3 3 0 0114.9 21H11a3 3 0 01-2.4-1.2L5 15a1.5 1.5 0 012.3-1.9L9 14.6z" fill="#ffd9b8" stroke="#6b4a2b" stroke-width="1.2"/></svg>
     </div>
-    <p style="text-align:center">Google Wallet s'ouvre : appuyez sur <b>Enregistrer</b> en bas de l'écran.</p>
+    <p style="text-align:center">Google Wallet s'ouvre : appuyez sur <b>Enregistrer</b> en bas de l'écran.</p></template>
     <a class="btn" id="android-btn" href="#" aria-disabled="true">
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3.5" fill="currentColor" opacity=".25"/><rect x="2" y="7" width="20" height="13" rx="3.5" fill="currentColor"/></svg>
       Ajouter à Google Wallet</a>
@@ -184,9 +214,12 @@
 
   <!-- Navigateur intégré (WhatsApp, Instagram, Facebook, TikTok…) -->
   <section class="panel" id="inapp" hidden aria-labelledby="inapp-h">
-    <h2 id="inapp-h">Ouvrez ce lien dans <span id="inapp-browser">votre navigateur</span></h2>
-    <p>Vous êtes dans <b id="inapp-app">une application</b>, qui ne peut pas ajouter de carte au Wallet.</p>
-    <div class="demo inapp" aria-hidden="true">
+    <h2 id="inapp-h" class="sr">Ouvrez ce lien dans <span id="inapp-browser">votre navigateur</span></h2>
+    <p style="text-align:center">Vous êtes dans <b id="inapp-app">une application</b>, qui ne peut pas ajouter de carte au Wallet.</p>
+    <a class="btn blue" id="inapp-open" href="#" hidden>Ouvrir dans Chrome</a>
+    <button class="btn ghost" id="inapp-copy" type="button">Copier le lien</button>
+    <div class="status" id="inapp-status" role="status" aria-live="polite"></div>
+    <template id="help-inapp"><div class="demo inapp" aria-hidden="true">
       <div class="bar"><span>✕</span><span class="tap" id="inapp-dots">⋯</span></div>
       <div class="menu" id="inapp-menu">Ouvrir dans le navigateur</div>
       <svg class="finger" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 013 0V10l5.1 1a2 2 0 011.6 2.3l-.9 5.2A3 3 0 0114.9 21H11a3 3 0 01-2.4-1.2L5 15a1.5 1.5 0 012.3-1.9L9 14.6z" fill="#ffd9b8" stroke="#6b4a2b" stroke-width="1.2"/></svg>
@@ -195,18 +228,12 @@
       <li><span>Appuyez sur <b id="inapp-step1">⋯</b> <span id="inapp-where">en haut à droite</span>.</span></li>
       <li><span>Choisissez <b id="inapp-step2">« Ouvrir dans le navigateur »</b>.</span></li>
     </ol>
-    <a class="btn blue" id="inapp-open" href="#" hidden>Ouvrir dans Chrome</a>
-    <p style="margin-top:14px">Ou copiez le lien et collez-le dans <span id="inapp-paste">votre navigateur</span> :</p>
-    <div class="linkbox">
-      <label class="sr" for="inapp-url">Lien de votre carte</label>
-      <input id="inapp-url" readonly>
-    </div>
-    <button class="btn ghost" id="inapp-copy" type="button">Copier le lien</button>
-    <div class="status" id="inapp-status" role="status" aria-live="polite"></div>
+    <p style="margin-top:14px">Ou copiez le lien et collez-le dans <span id="inapp-paste">votre navigateur</span>.</p></template>
+    <input id="inapp-url" class="sr" readonly tabindex="-1" aria-hidden="true">
   </section>
 
   <!-- Ordinateur -->
-  <section class="panel" id="desktop" hidden aria-labelledby="desktop-h">
+  <section class="panel box" id="desktop" hidden aria-labelledby="desktop-h">
     <h2 id="desktop-h" style="text-align:center">Scannez avec votre téléphone</h2>
     <img class="qr" id="qr" alt="QR code qui ouvre cette carte sur votre téléphone" width="200" height="200">
     <ol class="steps">
@@ -223,25 +250,36 @@
   </section>
 
   <!-- Erreur -->
-  <section class="panel" id="error" hidden role="alert">
+  <section class="panel box" id="error" hidden role="alert">
     <div class="warn"><b id="error-title">Oups</b><p id="error-msg"></p></div>
     <button class="btn ghost" id="error-retry" type="button" hidden>Réessayer</button>
   </section>
 
   <!-- Ensuite -->
-  <nav class="next" id="next" hidden aria-label="Et ensuite">
-    <a id="alerts" href="#">
-      <span class="ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg></span>
-      <span>Activer les alertes<small>Des notifications qui sonnent</small></span>
-      <span class="go" aria-hidden="true">›</span></a>
+  <div class="grow"></div>
+  <nav class="next" id="next" aria-label="Plus d'options">
+    <button type="button" id="help-btn" hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2M12 17h.01"/></svg>
+      Aide</button>
+    <a id="alerts" href="#" hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/></svg>
+      Alertes</a>
     <a id="portal" href="#" target="_blank" rel="noopener" hidden>
-      <span class="ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span>
-      <span><span id="portal-label">Notre site</span><small id="portal-host"></small></span>
-      <span class="go" aria-hidden="true">›</span></a>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>
+      <span id="portal-label">Notre site</span><span id="portal-host" class="sr"></span></a>
   </nav>
-
   <footer>Gratuit · aucune application à installer</footer>
 </main>
+
+<!-- Pop-up d'aide : son contenu dépend du téléphone -->
+<dialog class="sheet" id="help" aria-labelledby="help-h">
+  <div class="sheet-in">
+    <div class="grab" aria-hidden="true"></div>
+    <h2 id="help-h">Comment faire&nbsp;?</h2>
+    <div id="help-body"></div>
+    <button class="btn ghost close" type="button" id="help-close">Fermer</button>
+  </div>
+</dialog>
 <script type="module">
 const $ = s => document.querySelector(s)
 const id = location.pathname.split('/').filter(Boolean).pop()
@@ -274,6 +312,18 @@ function detectInApp() {
 }
 const inApp = (isIOS || isAndroid) ? detectInApp() : null
 
+// ---------- Pop-up d'aide ----------
+const help = $('#help')
+function loadHelp(kind) {
+  const t = $(`#help-${kind}`)
+  if (!t) return
+  $('#help-body').replaceChildren(t.content.cloneNode(true))
+  $('#help-btn').hidden = false
+}
+$('#help-btn').addEventListener('click', () => help.showModal())
+$('#help-close').addEventListener('click', () => help.close())
+help.addEventListener('click', e => { if (e.target === help) help.close() })   // toucher le fond ferme
+
 // ---------- Utilitaires ----------
 const show = sel => { $(sel).hidden = false }
 const setStatus = (sel, text, spinning = false) => {
@@ -284,7 +334,7 @@ const setStatus = (sel, text, spinning = false) => {
 function fail(title, msg, retry = false) {
   $('#pass').hidden = $('#pass').classList.contains('skeleton')
   $('#lead').hidden = true
-  for (const s of ['#ios', '#android', '#inapp', '#desktop']) $(s).hidden = true
+  for (const s of ['#ios', '#android', '#inapp', '#desktop', '#perks', '#help-btn']) $(s).hidden = true
   $('#error-title').textContent = title
   $('#error-msg').textContent = msg
   $('#error-retry').hidden = !retry
@@ -351,6 +401,7 @@ function renderPreview(card) {
 
 function renderNext(card) {
   $('#alerts').href = `/espace/${encodeURIComponent(card.id)}`
+  $('#alerts').hidden = false
   const p = card.portal
   if (p && typeof p.url === 'string' && /^https:\/\//i.test(p.url)) {
     $('#portal').href = p.url
@@ -445,10 +496,13 @@ try {
   }
   const card = await r.json()
   document.title = `${card.organization} · ${card.title}`
+  // l'aide (pop-up) d'abord : l'aperçu colore aussi ses mini-cartes
+  loadHelp(inApp ? 'inapp' : isIOS ? 'ios' : isAndroid ? 'android' : '')
   renderPreview(card)
   renderNext(card)
   $('#title').textContent = card.organization
-  $('#lead').textContent = 'Ajoutez votre carte en un geste. Elle sera toujours dans votre téléphone, même sans internet.'
+  $('#lead').textContent = 'Ajoutez-la en 1 geste, gratuitement : elle reste dans votre téléphone.'
+  $('#perks').hidden = false
 
   if (inApp) {
     inAppFlow(inApp)
@@ -478,6 +532,7 @@ try {
     $('#desk-url').value = shareUrl
     $('#desk-copy').addEventListener('click', () => copyLink('#desk-status', '#desk-url'))
     $('#lead').textContent = 'Cette carte s\'ajoute depuis un téléphone (iPhone ou Android).'
+    $('#perks').hidden = true
     show('#desktop')
     if (card.portal?.url) { $('#alerts').hidden = true; show('#next') }
   }
