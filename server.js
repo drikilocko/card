@@ -9,7 +9,7 @@ import { buildPkpass } from './src/apple/pass.js'
 import { createSaveUrl } from './src/google/wallet.js'
 import { renderGoogleLogo } from './src/assets.js'
 import QRCode from 'qrcode'
-import { walletwalletEnabled, getWalletWalletPass } from './src/walletwallet.js'
+import { walletwalletEnabled, getWalletWalletPass, notifyWalletWallet } from './src/walletwallet.js'
 
 export const app = express()
 app.disable('x-powered-by')
@@ -89,6 +89,14 @@ app.get('/api/cards/:id/apple.pkpass', async (req, res) => {
     'Cache-Control': 'no-store',
   })
   res.send(buffer)
+})
+
+// Notification : nouveau message sur la carte → s'affiche sur l'écran verrouillé du client
+app.post('/api/cards/:id/notify', async (req, res) => {
+  const card = await loadCard(req.params.id)
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 200) : ''
+  if (!message) throw httpError(400, 'Message vide.')
+  res.json(await notifyWalletWallet(card, message))
 })
 
 // Page client « 1 lien pour tous » : détecte iPhone / Android et ouvre le bon portefeuille

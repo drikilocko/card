@@ -8,7 +8,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test tests/",
-    "certs:test": "node scripts/make-test-certs.mjs"
+    "certs:test": "node scripts/make-test-certs.mjs",
+    "test:notif": "node scripts/test-notif.mjs"
   },
   "engines": {
     "node": ">=20"
