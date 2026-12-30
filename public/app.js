@@ -132,6 +132,8 @@ function readForm() {
     colors: { background: f.bg.value, foreground: f.fg.value, label: f.lb.value },
     barcode: { format: f.barcodeFormat.value, message: v('barcodeMessage') },
     fields,
+    locations: v('locations'),
+    nearbyText: v('nearbyText'),
     portal: { url: v('portalUrl') || 'https://www.dreamyyspace.com', label: v('portalLabel') || 'Notre site' },
     logoPng: state.logoPng,
   }
@@ -162,6 +164,8 @@ function fillForm(card = {}) {
   f.title.value = card.title || ''
   f.portalUrl.value = card.portal?.url || 'https://www.dreamyyspace.com/'
   f.portalLabel.value = card.portal?.label || 'Notre site'
+  f.locations.value = (card.locations || []).map(l => `${l.latitude}, ${l.longitude}`).join('\n')
+  f.nearbyText.value = card.locations?.length ? card.nearbyText || '' : ''
   f.holderName.value = card.holderName || ''
   f.memberId.value = card.memberId || ''
   f.points.value = card.points ?? ''

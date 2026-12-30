@@ -20,6 +20,8 @@ export const BARCODE_FORMATS = ['QR', 'PDF417', 'AZTEC', 'CODE128']
  * @property {{format:'QR'|'PDF417'|'AZTEC'|'CODE128', message:string, altText:string}} barcode
  * @property {{key:string,label:string,value:string}[]} fields  champs supplémentaires (max 4)
  * @property {{url:string,label:string}} portal  lien du site ouvert depuis la carte
+ * @property {{latitude:number,longitude:number}[]} locations  adresses de l'entreprise (10 max)
+ * @property {string} nearbyText  texte affiché quand le client est à proximité
  * @property {string|null} logoPng   logo optionnel en data URL PNG (base64)
  * @property {string} createdAt
  */
@@ -57,6 +59,12 @@ export function normalizeCard(input = {}, { keepId = false } = {}) {
   let portalUrl = str(p.url, 300) || DEFAULT_PORTAL
   try { const u = new URL(portalUrl); if (u.protocol !== 'https:') throw 0; portalUrl = u.href } catch { errors.push('Le lien du site doit commencer par https://.') }
   const portal = { url: portalUrl, label: str(p.label, 30) || 'Notre site' }
+  // Adresses : tableau [{latitude, longitude}] ou texte « lat, lng » (une adresse par ligne, copié de Google Maps)
+  const rawLoc = Array.isArray(input.locations) ? input.locations
+    : typeof input.locations === 'string' ? input.locations.split(/\n+/).map(l => { const [a, b] = l.split(/[,;\s]+/).filter(Boolean).map(Number); return { latitude: a, longitude: b } }) : []
+  const locations = rawLoc.slice(0, 10).map(l => ({ latitude: Number(l?.latitude), longitude: Number(l?.longitude) }))
+    .filter(l => Number.isFinite(l.latitude) && Number.isFinite(l.longitude) && Math.abs(l.latitude) <= 90 && Math.abs(l.longitude) <= 180 && !(l.latitude === 0 && l.longitude === 0))
+  const nearbyText = str(input.nearbyText, 120) || (locations.length ? `Vous êtes près de ${organization || 'nous'} : montrez votre carte !` : '')
   let logoPng = null
   if (typeof input.logoPng === 'string' && input.logoPng.startsWith('data:image/png;base64,')) {
     if (input.logoPng.length > 700_000) errors.push('Le logo est trop lourd (500 Ko max).')
@@ -68,7 +76,7 @@ export function normalizeCard(input = {}, { keepId = false } = {}) {
     type, organization,
     logoText: str(input.logoText, 24) || organization,
     title: str(input.title, 40) || ({ loyalty: 'Carte fidélité', membership: 'Carte membre', event: 'Billet', coupon: 'Coupon' })[type],
-    holderName, memberId, points, expires, colors, barcode, fields, portal, logoPng,
+    holderName, memberId, points, expires, colors, barcode, fields, portal, locations, nearbyText, logoPng,
     createdAt: typeof input.createdAt === 'string' ? input.createdAt : new Date().toISOString(),
   }
 }

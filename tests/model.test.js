@@ -54,3 +54,10 @@ test('demoCard est valide', () => {
   assert.equal(c.fields.length, 2)
   assert.equal(c.points, 240)
 })
+
+test('normalizeCard : adresses de proximité', () => {
+  const c = normalizeCard({ organization: 'Dreamspace', locations: '6.1375, 1.2123\nabc\n0, 0\n95, 1' })
+  assert.deepEqual(c.locations, [{ latitude: 6.1375, longitude: 1.2123 }])
+  assert.match(c.nearbyText, /près de Dreamspace/)
+  assert.deepEqual(normalizeCard({ organization: 'X' }).locations, [])
+})

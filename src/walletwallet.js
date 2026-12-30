@@ -54,6 +54,7 @@ export function toWalletWallet(card, message = `Bienvenue chez ${card.organizati
     ],
   }
   if (days && days >= 1 && days <= 3650) body.expirationDays = days
+  if (brand && card.locations?.length) body.locations = card.locations.map(l => ({ ...l, relevantText: card.nearbyText }))
   if (brand) {
     body.color = card.colors.background
     if (card.logoPng) body.logoURL = card.logoPng

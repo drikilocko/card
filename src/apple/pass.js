@@ -60,6 +60,8 @@ export function buildPassJson(card, appleCfg) {
       backFields,
     },
   }
+  // Proximité : la carte apparaît sur l'écran verrouillé près de l'entreprise
+  if (card.locations?.length) pass.locations = card.locations.map(l => ({ ...l, relevantText: card.nearbyText }))
   if (card.expires) pass.expirationDate = new Date(`${card.expires}T23:59:59Z`).toISOString()
   return pass
 }
