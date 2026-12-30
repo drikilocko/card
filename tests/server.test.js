@@ -91,3 +91,21 @@ test('API : status et demo', async () => {
   const d = await (await fetch(`${base}/api/demo`)).json()
   assert.equal(d.organization, 'Dreamspace')
 })
+
+test('API : un client ne peut pas avoir deux cartes dans la même entreprise', async () => {
+  let r = await json('POST', '/api/cards', { organization: 'Boulangerie Ama', memberId: 'BA-42', holderName: 'Kofi' })
+  assert.equal(r.status, 201)
+  const first = await r.json()
+  // même entreprise (casse différente) + même numéro → refusé, avec l'id de la carte existante
+  r = await json('POST', '/api/cards', { organization: 'boulangerie ama ', memberId: 'ba-42' })
+  assert.equal(r.status, 409)
+  const err = await r.json()
+  assert.equal(err.existingId, first.id)
+  assert.match(err.error, /déjà une carte/)
+  // même numéro dans une autre entreprise → accepté
+  r = await json('POST', '/api/cards', { organization: 'Pharmacie', memberId: 'BA-42' })
+  assert.equal(r.status, 201)
+  // modifier la carte elle-même reste possible
+  r = await json('PUT', `/api/cards/${first.id}`, { organization: 'Boulangerie Ama', memberId: 'BA-42', points: 10 })
+  assert.equal(r.status, 200)
+})

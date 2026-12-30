@@ -52,8 +52,21 @@ app.get('/api/demo', (req, res) => res.json(demoCard()))
 
 app.get('/api/cards', async (req, res) => res.json(await listCards()))
 
+// Un client = une carte par entreprise : même entreprise + même numéro de membre → refus (409)
+const sameKey = (a, b) => a.organization.trim().toLowerCase() === b.organization.trim().toLowerCase()
+  && a.memberId.trim().toLowerCase() === b.memberId.trim().toLowerCase()
+async function assertUnique(card) {
+  const twin = (await listCards()).find(c => c.id !== card.id && sameKey(c, card))
+  if (twin) {
+    const e = httpError(409, `Ce client a déjà une carte (n° ${twin.memberId}${twin.holderName ? ', ' + twin.holderName : ''}). Modifiez-la au lieu d'en créer une nouvelle.`)
+    e.existingId = twin.id
+    throw e
+  }
+}
+
 app.post('/api/cards', async (req, res) => {
   const card = normalizeCard(req.body || {})
+  await assertUnique(card)
   await saveCard(card)
   res.status(201).json(card)
 })
@@ -63,6 +76,7 @@ app.get('/api/cards/:id', async (req, res) => res.json(await loadCard(req.params
 app.put('/api/cards/:id', async (req, res) => {
   const old = await loadCard(req.params.id)
   const card = normalizeCard({ ...(req.body || {}), id: old.id, createdAt: old.createdAt }, { keepId: true })
+  await assertUnique(card)
   await saveCard(card)
   res.json(card)
 })
@@ -136,7 +150,7 @@ app.use((err, req, res, next) => {
   else if (err.type === 'entity.parse.failed') message = 'JSON invalide.'
   else if (code >= 500) { console.error(err); message = 'Erreur interne du serveur.' }
   if (res.headersSent) return next(err)
-  res.status(code).json({ error: message })
+  res.status(code).json({ error: message, ...(err.existingId ? { existingId: err.existingId } : {}) })
 })
 
 // Démarrage uniquement si lancé directement (pas lors d'un import par les tests)
