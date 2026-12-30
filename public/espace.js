@@ -14,7 +14,12 @@ const standalone = navigator.standalone === true || matchMedia('(display-mode: s
 // Version d'iOS (null si inconnue, ex. iPad en mode « ordinateur »)
 const iosVersion = (() => { const m = ua.match(/OS (\d+)[_.](\d+)/); return m ? Number(m[1]) + Number(m[2]) / 100 : null })()
 // Navigateurs intégrés (WhatsApp, Facebook, Instagram…) et autres navigateurs iOS : pas d'écran d'accueil
-const iosNotSafari = isIOS && (/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua) || /FBAN|FBAV|Instagram|WhatsApp|Line\//.test(ua))
+// Chrome sur iPhone sait ajouter à l'écran d'accueil (iOS 16.4+) : il a son propre guide
+const iosChrome = isIOS && /CriOS/.test(ua)
+const iosNotSafari = isIOS && (/FxiOS|EdgiOS|OPiOS|GSA\//.test(ua) || /FBAN|FBAV|Instagram|WhatsApp|Line\//.test(ua))
+// Safari 26 fige la version d'iOS dans l'agent (« OS 18_6 ») : on lit plutôt Version/26
+const safariMajor = (() => { const m = ua.match(/Version\/(\d+)/); return m ? Number(m[1]) : null })()
+const isIPad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
 // base64url → Uint8Array (clé VAPID)
@@ -136,10 +141,57 @@ async function main() {
 
   if (isIOS && !standalone) {
     if (iosVersion && iosVersion < 16.04) return show('st-ios-old')
-    return show(iosNotSafari ? 'st-ios-safari' : 'st-ios')
+    if (iosNotSafari) return show('st-ios-safari')
+    show('st-ios')
+    wireGuide()
+    // Ouvre le guide tout seul : vite à la première visite, un peu plus tard ensuite (rappel discret)
+    let seen = null; try { seen = localStorage.getItem('ig-seen') } catch {}
+    setTimeout(openGuide, seen ? 2500 : 700)
+    return
   }
   if (!pushSupported) return show(isIOS && iosVersion && iosVersion < 16.04 ? 'st-ios-old' : 'st-unsupported')
   try { await prepare(); await refreshState() } catch { show('st-ready') }
+}
+
+// ---------- Guide animé « Sur l'écran d'accueil » ----------
+// Où se trouve le bouton à toucher, selon l'appareil
+function guideLayout() {
+  if (iosChrome) return { arrow: 'up right', sheet: 'at-bottom', cap: 'Touchez <b>Partager</b> en haut', bar: 'top', icon: 3 }
+  if (isIPad) return { arrow: 'up right', sheet: 'at-bottom', cap: 'Touchez <b>Partager</b> en haut', bar: 'top', icon: 3 }
+  if (safariMajor && safariMajor >= 26) return { arrow: 'down right', sheet: 'at-bottom', cap: 'Touchez <b>⋯</b> puis <b>Partager</b>', bar: 'bottom', icon: 3, dots: true }
+  return { arrow: 'down center', sheet: 'at-bottom', cap: 'Touchez <b>Partager</b> en bas', bar: 'bottom', icon: 2 }
+}
+const SHARE_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>'
+let guideTimer = null
+function openGuide() {
+  const L = guideLayout()
+  const icons = ['‹', '›', SHARE_SVG, '▢', '▦']
+  if (L.dots) { icons[2] = '▢'; icons[3] = '<b style="font-size:15px">⋯</b>' }
+  const hl = L.icon
+  $('igMock1').innerHTML = `<div class="bar ${L.bar === 'top' ? 'top' : ''}">${icons.slice(0, 4).map((c, i) => `<i class="${i === hl ? 'hl' : ''}">${c}</i>`).join('')}</div>`
+  $('igCap1').innerHTML = L.cap
+  const ig = $('ig'), arrow = $('igArrow'), back = $('igBack')
+  ig.className = `ig ${L.sheet}`
+  arrow.className = `ig-arrow ${L.arrow}`
+  ;[ig, arrow, back].forEach(el => el.classList.remove('hidden'))
+  requestAnimationFrame(() => requestAnimationFrame(() => [ig, arrow, back].forEach(el => el.classList.add('open'))))
+  // Les deux gestes s'allument à tour de rôle
+  let step = 1
+  clearInterval(guideTimer)
+  guideTimer = setInterval(() => { step = step === 1 ? 2 : 1; $('igS1').classList.toggle('on', step === 1); $('igS2').classList.toggle('on', step === 2) }, 2400)
+}
+function closeGuide() {
+  clearInterval(guideTimer)
+  const els = [$('ig'), $('igArrow'), $('igBack')]
+  els.forEach(el => el.classList.remove('open'))
+  setTimeout(() => els.forEach(el => el.classList.add('hidden')), 320)
+  try { localStorage.setItem('ig-seen', String(Date.now())) } catch {}
+}
+function wireGuide() {
+  $('igClose').addEventListener('click', closeGuide)
+  $('igOk').addEventListener('click', closeGuide)
+  $('igBack').addEventListener('click', closeGuide)
+  $('igOpen')?.addEventListener('click', openGuide)
 }
 
 main()

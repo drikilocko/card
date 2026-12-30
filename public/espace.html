@@ -120,6 +120,50 @@
     .err { text-align: center; padding: 80px 10px; color: var(--muted); }
     .spin { width: 22px; height: 22px; animation: spin 1s steps(8) infinite; color: var(--muted); display: block; margin: 0 auto 10px; }
     @keyframes spin { to { transform: rotate(360deg) } }
+
+    /* ---------- Guide d'installation animé (écran d'accueil) ---------- */
+    .guide-btn { margin-top: 10px; }
+    .ig-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.28); opacity: 0; transition: opacity .3s; }
+    .ig-backdrop.open { opacity: 1; }
+    .ig { position: fixed; left: 8px; right: 8px; z-index: 41; max-width: 420px; margin: 0 auto;
+      background: color-mix(in srgb, var(--bg2) 82%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
+      border-radius: 22px; padding: 10px 16px 16px; box-shadow: 0 10px 40px rgba(0,0,0,.25), 0 0 0 .5px var(--sep);
+      transform: translateY(30px); opacity: 0; transition: transform .5s var(--spring), opacity .3s; }
+    .ig.open { transform: none; opacity: 1; }
+    .ig.at-bottom { bottom: calc(env(safe-area-inset-bottom) + 92px); }
+    .ig.at-top { top: calc(env(safe-area-inset-top) + 70px); }
+    .ig .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--label3); margin: 0 auto 10px; }
+    .ig .x { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--fill); color: var(--muted); font-size: 17px; line-height: 30px; cursor: pointer; }
+    .ig h3 { margin: 2px 0 2px; font-size: 18px; font-weight: 700; letter-spacing: -.02em; text-align: center; }
+    .ig .sub { margin: 0 0 12px; color: var(--muted); font-size: 14px; text-align: center; }
+    .ig-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .ig-step { background: var(--page); border-radius: 14px; padding: 10px 8px 9px; text-align: center; transition: box-shadow .3s, transform .4s var(--spring); }
+    .ig-step.on { box-shadow: 0 0 0 2px var(--blue); transform: scale(1.03); }
+    .ig-step .n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 12px; font-weight: 700; }
+    .ig-step .cap { display: block; margin-top: 6px; font-size: 13px; line-height: 1.25; }
+    .ig-step .cap b { font-weight: 600; }
+    .mock { position: relative; height: 74px; margin-top: 8px; border-radius: 10px; background: var(--bg2); overflow: hidden; box-shadow: 0 0 0 .5px var(--sep); }
+    .mock .bar { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 26px; border-radius: 13px; background: var(--fill); display: flex; align-items: center; justify-content: space-around; color: var(--blue); }
+    .mock .bar.top { top: 6px; bottom: auto; }
+    .mock .bar i { width: 14px; height: 14px; display: grid; place-items: center; font-style: normal; font-size: 13px; opacity: .45; }
+    .mock .bar i.hl { opacity: 1; position: relative; }
+    .mock .bar i.hl::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 2px solid var(--blue); animation: ring 1.6s var(--smooth) infinite; }
+    .mock .row { position: absolute; left: 8px; right: 8px; height: 22px; border-radius: 7px; background: var(--fill); display: flex; align-items: center; gap: 6px; padding: 0 7px; font-size: 10.5px; color: var(--muted); }
+    .mock .row.r1 { top: 8px; } .mock .row.r2 { top: 33px; color: var(--ink); font-weight: 600; background: color-mix(in srgb, var(--blue) 16%, var(--bg2)); box-shadow: 0 0 0 1.5px var(--blue); animation: pick 2.4s var(--smooth) infinite; }
+    .mock .row svg { width: 12px; height: 12px; flex: none; }
+    .mock .finger { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: rgba(0,122,255,.25); box-shadow: 0 0 0 2px rgba(0,122,255,.55); animation: tap 2.4s var(--smooth) infinite; pointer-events: none; }
+    @keyframes ring { 0% { transform: scale(.7); opacity: 1 } 100% { transform: scale(1.5); opacity: 0 } }
+    @keyframes tap { 0%, 20% { transform: translateY(14px) scale(1.2); opacity: 0 } 40% { transform: none; opacity: 1 } 55% { transform: scale(.8) } 70%, 100% { transform: none; opacity: 0 } }
+    @keyframes pick { 0%, 35% { transform: none } 50% { transform: scale(.97) } 65%, 100% { transform: none } }
+    .ig-arrow { position: fixed; z-index: 42; width: 44px; height: 44px; color: var(--blue); filter: drop-shadow(0 3px 8px rgba(0,0,0,.25)); opacity: 0; transition: opacity .3s; pointer-events: none; }
+    .ig-arrow.open { opacity: 1; }
+    .ig-arrow.down { bottom: calc(env(safe-area-inset-bottom) + 40px); animation: bob-down 1.1s ease-in-out infinite; }
+    .ig-arrow.up { top: calc(env(safe-area-inset-top) + 18px); animation: bob-up 1.1s ease-in-out infinite; }
+    .ig-arrow.center { left: calc(50% - 22px); } .ig-arrow.right { right: 10px; }
+    .ig-arrow.up svg { transform: rotate(180deg); }
+    @keyframes bob-down { 50% { transform: translateY(10px) } }
+    @keyframes bob-up { 50% { transform: translateY(-10px) } }
+    .ig .ok-btn { margin-top: 12px; }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   </style>
 </head>
@@ -179,6 +223,7 @@
         <li><span>Touchez <b>Ajouter</b>, puis ouvrez la nouvelle icône <b id="iosName">de la carte</b> sur votre écran d'accueil.</span></li>
         <li><span>Dans l'app, touchez <b>Activer les alertes</b> et choisissez <b>Autoriser</b>.</span></li>
       </ol>
+      <button class="btn guide-btn" id="igOpen">Me montrer où toucher</button>
     </section>
 
     <section class="panel hidden" id="st-ios-safari">
@@ -209,6 +254,32 @@
     <div class="foot">Espace client · <span id="footOrg"></span></div>
   </div>
 </main>
+
+<div class="ig-backdrop hidden" id="igBack"></div>
+<div class="ig-arrow hidden" id="igArrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="44" height="44" fill="currentColor"><path d="M12 21.5 4.5 13.4c-.6-.7-.1-1.7.8-1.7H9V3.6c0-.6.4-1.1 1-1.1h4c.6 0 1 .5 1 1.1v8.1h3.7c.9 0 1.4 1 .8 1.7z"/></svg></div>
+<div class="ig hidden" id="ig" role="dialog" aria-modal="true" aria-labelledby="igTitle">
+  <div class="grab"></div>
+  <button class="x" id="igClose" aria-label="Fermer">✕</button>
+  <h3 id="igTitle">Installez votre carte</h3>
+  <p class="sub" id="igSub">2 gestes, et vous recevez nos alertes.</p>
+  <div class="ig-steps">
+    <div class="ig-step on" id="igS1">
+      <span class="n">1</span>
+      <span class="cap" id="igCap1">Touchez <b>Partager</b></span>
+      <div class="mock" id="igMock1"></div>
+    </div>
+    <div class="ig-step" id="igS2">
+      <span class="n">2</span>
+      <span class="cap">Touchez <b>Sur l'écran d'accueil</b></span>
+      <div class="mock">
+        <div class="row r1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Ajouter à la liste…</div>
+        <div class="row r2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>Sur l'écran d'accueil</div>
+        <span class="finger" style="right:18px;top:33px"></span>
+      </div>
+    </div>
+  </div>
+  <button class="btn ok-btn" id="igOk">J'ai compris</button>
+</div>
 <script type="module" src="../espace.js"></script>
 </body>
 </html>
